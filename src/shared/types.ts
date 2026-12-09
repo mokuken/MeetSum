@@ -147,6 +147,8 @@ export interface AppSettings {
   transcriptionDevice: TranscriptionDevice
   /** Optional explicit OpenCode model ("provider/model"). Empty = OpenCode default */
   opencodeModel: string
+  /** Language for the AI summary ("auto" = same language as the transcript). */
+  summaryLanguage: string
   /** Ask every time, always overwrite, or always create a new file */
   overwritePolicy: OverwritePolicy
 }
@@ -157,6 +159,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   speakerDiarization: true,
   transcriptionDevice: 'cpu',
   opencodeModel: '',
+  summaryLanguage: 'auto',
   overwritePolicy: 'ask'
 }
 
@@ -182,6 +185,87 @@ export const SUPPORTED_LANGUAGES: { id: string; label: string }[] = [
   { id: 'da', label: 'Danish' },
   { id: 'fi', label: 'Finnish' },
   { id: 'no', label: 'Norwegian' }
+]
+
+/** Languages the AI summary can be written in. "auto" follows the transcript. */
+export const SUMMARY_LANGUAGES: { id: string; label: string }[] = [
+  { id: 'auto', label: 'Same as transcript' },
+  { id: 'en', label: 'English' },
+  { id: 'es', label: 'Spanish' },
+  { id: 'fr', label: 'French' },
+  { id: 'de', label: 'German' },
+  { id: 'it', label: 'Italian' },
+  { id: 'pt', label: 'Portuguese' },
+  { id: 'nl', label: 'Dutch' },
+  { id: 'hi', label: 'Hindi' },
+  { id: 'ja', label: 'Japanese' },
+  { id: 'ko', label: 'Korean' },
+  { id: 'zh', label: 'Chinese' },
+  { id: 'ru', label: 'Russian' },
+  { id: 'ar', label: 'Arabic' },
+  { id: 'tr', label: 'Turkish' },
+  { id: 'pl', label: 'Polish' },
+  { id: 'uk', label: 'Ukrainian' },
+  { id: 'sv', label: 'Swedish' },
+  { id: 'da', label: 'Danish' },
+  { id: 'fi', label: 'Finnish' },
+  { id: 'no', label: 'Norwegian' },
+  { id: 'cs', label: 'Czech' },
+  { id: 'sk', label: 'Slovak' },
+  { id: 'hu', label: 'Hungarian' },
+  { id: 'ro', label: 'Romanian' },
+  { id: 'bg', label: 'Bulgarian' },
+  { id: 'el', label: 'Greek' },
+  { id: 'he', label: 'Hebrew' },
+  { id: 'fa', label: 'Persian' },
+  { id: 'ur', label: 'Urdu' },
+  { id: 'bn', label: 'Bengali' },
+  { id: 'ta', label: 'Tamil' },
+  { id: 'te', label: 'Telugu' },
+  { id: 'mr', label: 'Marathi' },
+  { id: 'gu', label: 'Gujarati' },
+  { id: 'kn', label: 'Kannada' },
+  { id: 'ml', label: 'Malayalam' },
+  { id: 'pa', label: 'Punjabi' },
+  { id: 'si', label: 'Sinhala' },
+  { id: 'th', label: 'Thai' },
+  { id: 'vi', label: 'Vietnamese' },
+  { id: 'id', label: 'Indonesian' },
+  { id: 'ms', label: 'Malay' },
+  { id: 'tl', label: 'Filipino' },
+  { id: 'sw', label: 'Swahili' },
+  { id: 'am', label: 'Amharic' },
+  { id: 'yo', label: 'Yoruba' },
+  { id: 'ig', label: 'Igbo' },
+  { id: 'ha', label: 'Hausa' },
+  { id: 'zu', label: 'Zulu' },
+  { id: 'af', label: 'Afrikaans' },
+  { id: 'ca', label: 'Catalan' },
+  { id: 'eu', label: 'Basque' },
+  { id: 'gl', label: 'Galician' },
+  { id: 'sr', label: 'Serbian' },
+  { id: 'hr', label: 'Croatian' },
+  { id: 'sl', label: 'Slovenian' },
+  { id: 'lt', label: 'Lithuanian' },
+  { id: 'lv', label: 'Latvian' },
+  { id: 'et', label: 'Estonian' },
+  { id: 'is', label: 'Icelandic' },
+  { id: 'ga', label: 'Irish' },
+  { id: 'cy', label: 'Welsh' },
+  { id: 'sq', label: 'Albanian' },
+  { id: 'mk', label: 'Macedonian' },
+  { id: 'ka', label: 'Georgian' },
+  { id: 'hy', label: 'Armenian' },
+  { id: 'az', label: 'Azerbaijani' },
+  { id: 'kk', label: 'Kazakh' },
+  { id: 'uz', label: 'Uzbek' },
+  { id: 'mn', label: 'Mongolian' },
+  { id: 'ne', label: 'Nepali' },
+  { id: 'km', label: 'Khmer' },
+  { id: 'lo', label: 'Lao' },
+  { id: 'my', label: 'Burmese' },
+  { id: 'mt', label: 'Maltese' },
+  { id: 'lb', label: 'Luxembourgish' }
 ]
 
 /* ------------------------------------------------------------------ */

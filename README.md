@@ -33,6 +33,7 @@ The app stores data under `%LOCALAPPDATA%\MeetingSummarizer` (runtime, models, c
 2. **AI summary (Settings → AI Summary)**
    - Click **Set up OpenCode** to download the managed runtime.
    - Click **Configure provider** and complete `opencode auth login` in the opened console window (sign in to a provider like Google/OpenRouter/etc.). Return to the app and click **Recheck**.
+   - Optional: set **Summary language** to force the output language, even when the transcript is in another language. **Same as transcript** keeps the original language.
    - Optional: set **Preferred model** (e.g. `provider/model`). Leave blank for OpenCode default.
 
 You can verify providers from a shell using the managed binary path shown in Settings, or by running the configure script created at `%LOCALAPPDATA%\MeetingSummarizer\configure-opencode.cmd`.

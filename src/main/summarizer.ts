@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AppSettings, SummarizeProgress, Summary, Transcript } from '../shared/types'
+import { SUMMARY_LANGUAGES, type AppSettings, type SummarizeProgress, type Summary, type Transcript } from '../shared/types'
 import { Errors, UserFacingError } from './errors'
 import type { OpenCodeRuntime } from './opencode-runtime'
 import type { AppPaths } from './paths'
@@ -9,7 +9,19 @@ import { formatTimestamp } from './transcription'
 
 const MAX_TRANSCRIPT_CHARS = 380_000
 
-const INSTRUCTIONS = `# Meeting summarisation instructions
+function buildInstructions(summaryLanguage: string): string {
+  const target = SUMMARY_LANGUAGES.find((language) => language.id === summaryLanguage)
+  const explicitLanguage = target && target.id !== 'auto' ? target.label : null
+
+  const headingNote = explicitLanguage
+    ? `\nTranslate the section names below into ${explicitLanguage} as well; the English names are only a reference.`
+    : ''
+
+  const languageRule = explicitLanguage
+    ? `7. Write the entire summary — including section headings, table headers and labels — in ${explicitLanguage}, even if the meeting transcript is in a different language. Translate the content faithfully; keep people's names, organisation names, product names, numbers and technical terms accurate.`
+    : '7. Write the summary in the same language as the meeting transcript.'
+
+  return `# Meeting summarisation instructions
 
 You are an expert meeting analyst. You will receive a meeting transcript as a Markdown file.
 
@@ -17,7 +29,7 @@ Produce a faithful, well-structured meeting summary. Follow every rule below.
 
 ## Output format
 
-Respond in GitHub-flavoured Markdown using exactly these sections (omit a section only if the transcript clearly has nothing for it). Use "-" bullets for items. Keep bold labels for people, deadlines and decisions.
+Respond in GitHub-flavoured Markdown using exactly these sections (omit a section only if the transcript clearly has nothing for it). Use "-" bullets for items. Keep bold labels for people, deadlines and decisions.${headingNote}
 
 ## Meeting Overview
 A concise paragraph explaining the purpose and outcome of the meeting.
@@ -48,9 +60,10 @@ Bullets of follow-up activities, including the next meeting if one was mentioned
 4. Do not omit important discussion points. It is better to be complete than terse.
 5. If something is ambiguous or inaudible, say so explicitly (for example "unclear in transcript").
 6. Ignore filler words and small talk unless it carries a decision or action.
-7. Write the summary in the same language as the meeting transcript.
-8. Do not add a preamble. Start directly with the "## Meeting Overview" section.
+${languageRule}
+8. Do not add a preamble. Start directly with the first section, the meeting overview.
 `
+}
 
 function buildTranscriptMarkdown(transcript: Transcript): string {
   const speakerAware = transcript.segments.some((segment) => Boolean(segment.speaker))
@@ -112,7 +125,7 @@ export class Summarizer {
       transcriptBody = `${transcriptBody.slice(0, MAX_TRANSCRIPT_CHARS)}\n\n[... transcript truncated for length ...]`
     }
 
-    await writeFile(instructionsPath, INSTRUCTIONS, 'utf8')
+    await writeFile(instructionsPath, buildInstructions(settings.summaryLanguage), 'utf8')
     await writeFile(transcriptPath, transcriptBody, 'utf8')
 
     onProgress({ stage: 'summarizing', message: 'OpenCode is reading the transcript…' })

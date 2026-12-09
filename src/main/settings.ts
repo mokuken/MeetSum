@@ -1,8 +1,15 @@
 import { readFile, writeFile, rename, rm } from 'node:fs/promises'
-import { DEFAULT_SETTINGS, type AppSettings, type OverwritePolicy, type TranscriptionDevice } from '../shared/types'
+import {
+  DEFAULT_SETTINGS,
+  SUMMARY_LANGUAGES,
+  type AppSettings,
+  type OverwritePolicy,
+  type TranscriptionDevice
+} from '../shared/types'
 import type { AppPaths } from './paths'
 
 const LANGUAGES = new Set(['auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'hi', 'ja', 'ko', 'zh', 'ru', 'ar', 'tr', 'pl', 'uk', 'sv', 'da', 'fi', 'no'])
+const SUMMARY_LANGUAGE_IDS = new Set(SUMMARY_LANGUAGES.map((language) => language.id))
 
 function sanitize(raw: unknown): AppSettings {
   const input = (raw ?? {}) as Partial<AppSettings>
@@ -16,6 +23,10 @@ function sanitize(raw: unknown): AppSettings {
       typeof input.speakerDiarization === 'boolean' ? input.speakerDiarization : DEFAULT_SETTINGS.speakerDiarization,
     transcriptionDevice,
     opencodeModel: typeof input.opencodeModel === 'string' ? input.opencodeModel.trim() : '',
+    summaryLanguage:
+      typeof input.summaryLanguage === 'string' && SUMMARY_LANGUAGE_IDS.has(input.summaryLanguage)
+        ? input.summaryLanguage
+        : DEFAULT_SETTINGS.summaryLanguage,
     overwritePolicy: overwrite
   }
 }

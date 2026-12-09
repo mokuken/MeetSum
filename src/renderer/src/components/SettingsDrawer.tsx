@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  SUMMARY_LANGUAGES,
   SUPPORTED_LANGUAGES,
   WHISPER_MODELS,
   type AppSettings,
@@ -397,6 +398,28 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   This opens a console window running <code className="text-ink-300">opencode auth login</code>. Sign in
                   once; credentials are stored by OpenCode, not by Meeting Summarizer.
                 </p>
+              </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <SectionLabel>Summary language</SectionLabel>
+                <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
+                  Choose the language of the AI summary. It can differ from the transcript language — the summary is
+                  translated for you.
+                </p>
+                <div className="relative mt-2">
+                  <select
+                    value={settings.summaryLanguage}
+                    onChange={(event) => onChange({ summaryLanguage: event.target.value })}
+                    className="h-9 w-full appearance-none rounded-md border border-ink-650 bg-ink-850 px-3 pr-8 text-[11.5px] text-ink-100 transition-colors duration-150 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
+                  >
+                    {SUMMARY_LANGUAGES.map((language) => (
+                      <option key={language.id} value={language.id}>
+                        {language.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
+                </div>
               </section>
 
               <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
