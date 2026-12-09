@@ -3,6 +3,7 @@ import type {
   AppError,
   AppSettings,
   OpenCodeRuntimeStatus,
+  RuntimeInstallProgress,
   SummarizeProgress,
   Summary,
   TranscribeProgress,
@@ -101,8 +102,10 @@ export function useWorkflow() {
   const [toasts, setToasts] = useState<Toast[]>([])
   const [installingWhisper, setInstallingWhisper] = useState(false)
   const [whisperInstallMessage, setWhisperInstallMessage] = useState('')
+  const [whisperInstallProgress, setWhisperInstallProgress] = useState<RuntimeInstallProgress | null>(null)
   const [installingOpenCode, setInstallingOpenCode] = useState(false)
   const [opencodeInstallMessage, setOpencodeInstallMessage] = useState('')
+  const [opencodeInstallProgress, setOpencodeInstallProgress] = useState<RuntimeInstallProgress | null>(null)
   const [checkingProvider, setCheckingProvider] = useState(false)
   const [cleaning, setCleaning] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -154,9 +157,19 @@ export function useWorkflow() {
         if (progress.stage !== 'error') setSummarizing(false)
       }
     })
+    const offWhisperInstall = api.onWhisperInstallProgress((progress) => {
+      setWhisperInstallProgress(progress)
+      setWhisperInstallMessage(progress.message)
+    })
+    const offOpenCodeInstall = api.onOpenCodeInstallProgress((progress) => {
+      setOpencodeInstallProgress(progress)
+      setOpencodeInstallMessage(progress.message)
+    })
     return () => {
       offTranscribe()
       offSummarize()
+      offWhisperInstall()
+      offOpenCodeInstall()
     }
   }, [api])
 
@@ -264,14 +277,15 @@ export function useWorkflow() {
     const selected = getWhisperModel(settings.modelId)
     if (status.engine !== 'present' || status.model !== 'present') {
       setSettingsOpen(true)
+      const deviceLabel = settings.transcriptionDevice === 'gpu' ? 'GPU (NVIDIA CUDA)' : 'CPU'
       setNotice(
-        `Download the ${selected.label} model (${formatBytes(selected.size)}) and the Whisper engine to start transcribing.`
+        `Download the ${selected.label} model (${formatBytes(selected.size)}) and the ${deviceLabel} Whisper engine to start transcribing.`
       )
       pushToast('Set up the transcription engine first', 'info')
       return false
     }
     return true
-  }, [refreshWhisper, settings.modelId, pushToast])
+  }, [refreshWhisper, settings.modelId, settings.transcriptionDevice, pushToast])
 
   const startTranscription = useCallback(async () => {
     const current = currentVideoRef.current
@@ -419,16 +433,23 @@ export function useWorkflow() {
       setSettings(next)
       await api.saveSettings(next)
       const status = await refreshWhisper()
+      // If model changed, reflect missing state immediately for the selected model.
       if (patch.modelId && status.modelId !== next.modelId) {
         const model = getWhisperModel(next.modelId)
         setWhisper({
           engine: status.engine,
           engineVersion: status.engineVersion,
+          device: next.transcriptionDevice,
           modelId: next.modelId,
           model: 'missing',
           modelBytes: 0,
           modelSize: model.size
         })
+      }
+      // If device changed, status was refreshed from main for that device; keep UX clear.
+      if (patch.transcriptionDevice && status.engine !== 'present') {
+        const deviceLabel = next.transcriptionDevice === 'gpu' ? 'GPU (NVIDIA CUDA)' : 'CPU'
+        setNotice(`Switch to ${deviceLabel} selected. Download the ${deviceLabel} engine to use it.`)
       }
     },
     [api, settings, refreshWhisper]
@@ -436,11 +457,13 @@ export function useWorkflow() {
 
   const installWhisper = useCallback(async () => {
     setInstallingWhisper(true)
-    setWhisperInstallMessage('Starting download…')
+    setWhisperInstallMessage('Starting download...')
+    setWhisperInstallProgress({ message: 'Starting download...' })
     setNotice(null)
     const result = await api.installWhisper()
     setInstallingWhisper(false)
     setWhisperInstallMessage('')
+    setWhisperInstallProgress(null)
     if (!result.ok) {
       setError(result.error)
       return
@@ -452,11 +475,13 @@ export function useWorkflow() {
 
   const installOpenCode = useCallback(async () => {
     setInstallingOpenCode(true)
-    setOpencodeInstallMessage('Starting download…')
+    setOpencodeInstallMessage('Starting download...')
+    setOpencodeInstallProgress({ message: 'Starting download...' })
     setNotice(null)
     const result = await api.installOpenCode()
     setInstallingOpenCode(false)
     setOpencodeInstallMessage('')
+    setOpencodeInstallProgress(null)
     if (!result.ok) {
       setError(result.error)
       return
@@ -534,8 +559,10 @@ export function useWorkflow() {
     dismissToast,
     installingWhisper,
     whisperInstallMessage,
+    whisperInstallProgress,
     installingOpenCode,
     opencodeInstallMessage,
+    opencodeInstallProgress,
     checkingProvider,
     cleaning,
     notice,

@@ -4,6 +4,7 @@ import {
   type AppSettings,
   type ElectronAPI,
   type ExportRequest,
+  type RuntimeInstallProgress,
   type SummarizeProgress,
   type TranscribeProgress
 } from '../shared/types'
@@ -50,7 +51,11 @@ const api: ElectronAPI = {
   onTranscribeProgress: (callback: (progress: TranscribeProgress) => void) =>
     subscribe<TranscribeProgress>(IPC.transcribeProgress, callback),
   onSummarizeProgress: (callback: (progress: SummarizeProgress) => void) =>
-    subscribe<SummarizeProgress>(IPC.summarizeProgress, callback)
+    subscribe<SummarizeProgress>(IPC.summarizeProgress, callback),
+  onWhisperInstallProgress: (callback: (progress: RuntimeInstallProgress) => void) =>
+    subscribe<RuntimeInstallProgress>(IPC.whisperInstallProgress, callback),
+  onOpenCodeInstallProgress: (callback: (progress: RuntimeInstallProgress) => void) =>
+    subscribe<RuntimeInstallProgress>(IPC.opencodeInstallProgress, callback)
 }
 
 contextBridge.exposeInMainWorld('meetsum', api)

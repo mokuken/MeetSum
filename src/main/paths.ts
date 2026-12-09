@@ -24,6 +24,8 @@ export class AppPaths {
   readonly runtimeDir: string
   readonly opencodeDir: string
   readonly whisperDir: string
+  readonly whisperCpuDir: string
+  readonly whisperGpuDir: string
   readonly modelsDir: string
   readonly cacheDir: string
   readonly tempDir: string
@@ -36,6 +38,8 @@ export class AppPaths {
     this.runtimeDir = join(this.baseDir, 'runtime')
     this.opencodeDir = join(this.runtimeDir, 'opencode')
     this.whisperDir = join(this.runtimeDir, 'whisper')
+    this.whisperCpuDir = join(this.whisperDir, 'cpu')
+    this.whisperGpuDir = join(this.whisperDir, 'gpu')
     this.modelsDir = join(this.baseDir, 'models')
     this.cacheDir = join(this.baseDir, 'cache')
     this.tempDir = join(this.baseDir, 'temp')
@@ -51,6 +55,8 @@ export class AppPaths {
       this.runtimeDir,
       this.opencodeDir,
       this.whisperDir,
+      this.whisperCpuDir,
+      this.whisperGpuDir,
       this.modelsDir,
       this.cacheDir,
       this.tempDir,

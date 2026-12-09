@@ -4,6 +4,8 @@ import {
   WHISPER_MODELS,
   type AppSettings,
   type OpenCodeRuntimeStatus,
+  type RuntimeInstallProgress,
+  type TranscriptionDevice,
   type WhisperRuntimeStatus
 } from '@shared/types'
 import {
@@ -16,7 +18,7 @@ import {
   WaveIcon,
   XIcon
 } from './Icons'
-import { Badge, Button, SectionLabel, Toggle } from './ui'
+import { Badge, Button, ProgressBar, SectionLabel, Toggle } from './ui'
 import { formatBytes } from '../lib/format'
 
 interface StorageInfo {
@@ -35,8 +37,10 @@ interface SettingsDrawerProps {
   storage: StorageInfo | null
   installingWhisper: boolean
   whisperInstallMessage: string
+  whisperInstallProgress?: RuntimeInstallProgress | null
   installingOpenCode: boolean
   opencodeInstallMessage: string
+  opencodeInstallProgress?: RuntimeInstallProgress | null
   checkingProvider: boolean
   appVersion: string
   onInstallWhisper(): void
@@ -60,8 +64,10 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     storage,
     installingWhisper,
     whisperInstallMessage,
+    whisperInstallProgress,
     installingOpenCode,
     opencodeInstallMessage,
+    opencodeInstallProgress,
     checkingProvider,
     appVersion,
     onInstallWhisper,
@@ -84,8 +90,11 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
 
   const selectedModel = WHISPER_MODELS.find((model) => model.id === settings.modelId)
   const modelReady = whisper?.model === 'present' && whisper.modelId === settings.modelId
-  const engineReady = whisper?.engine === 'present'
+  const engineReady = whisper?.engine === 'present' && whisper.device === settings.transcriptionDevice
   const needsSetup = !engineReady || !modelReady
+  const device = settings.transcriptionDevice
+  const engineLabel = device === 'gpu' ? 'GPU (NVIDIA CUDA)' : 'CPU'
+  const engineDownloadLabel = device === 'gpu' ? 'Download GPU engine (≈ 702 MB)' : 'Download CPU engine (≈ 9 MB)'
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -151,23 +160,57 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                     </Badge>
                   ) : engineReady ? (
                     <Badge tone="success">
-                      <CheckIcon className="h-3 w-3" /> Installed
+                      <CheckIcon className="h-3 w-3" /> {engineLabel} ready
                     </Badge>
                   ) : (
                     <Badge tone="warning">
-                      <AlertIcon className="h-3 w-3" /> Not installed
+                      <AlertIcon className="h-3 w-3" /> {engineLabel} not installed
                     </Badge>
                   )}
                 </div>
                 <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
-                  whisper.cpp runs entirely offline. The engine is downloaded once into the app-managed runtime folder.
+                  whisper.cpp runs offline. The selected engine is downloaded into the app-managed runtime folder. GPU mode uses NVIDIA CUDA and
+                  requires a compatible NVIDIA GPU/driver.
                 </p>
+
+                <div className="mt-3">
+                  <SectionLabel>Transcription device</SectionLabel>
+                  <div className="relative mt-1.5">
+                    <select
+                      value={settings.transcriptionDevice}
+                      onChange={(event) => onChange({ transcriptionDevice: event.target.value as TranscriptionDevice })}
+                      className="h-9 w-full appearance-none rounded-md border border-ink-650 bg-ink-850 px-3 pr-8 text-[11.5px] text-ink-100 transition-colors duration-150 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
+                    >
+                      <option value="cpu">CPU (recommended)</option>
+                      <option value="gpu">GPU (NVIDIA CUDA)</option>
+                    </select>
+                    <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
+                  </div>
+                  <p className="mt-1.5 text-[10.5px] leading-[1.6] text-ink-500">
+                    {device === 'gpu'
+                      ? 'GPU can be faster on supported NVIDIA systems, but the download is large and compatibility depends on your GPU/driver.'
+                      : 'CPU works on most systems and is the safest default.'}
+                  </p>
+                </div>
+
                 {installingWhisper && whisperInstallMessage && (
-                  <p className="mt-2 text-[10.5px] leading-[1.6] text-accent-400">{whisperInstallMessage}</p>
+                  <div className="mt-2 space-y-1.5">
+                    <p className="text-[10.5px] leading-[1.6] text-accent-400">{whisperInstallMessage}</p>
+                    {whisperInstallProgress?.detail && (
+                      <>
+                        <ProgressBar percent={Math.max(0, whisperInstallProgress.detail.percent)} />
+                        <p className="text-[10px] tabular-nums text-ink-500">
+                          {whisperInstallProgress.detail.total > 0
+                            ? `${formatBytes(whisperInstallProgress.detail.received)} / ${formatBytes(whisperInstallProgress.detail.total)} (${whisperInstallProgress.detail.percent}%)`
+                            : `${formatBytes(whisperInstallProgress.detail.received)} downloaded`}
+                        </p>
+                      </>
+                    )}
+                  </div>
                 )}
                 {!engineReady && !installingWhisper && (
                   <Button className="mt-3" size="sm" variant="primary" onClick={onInstallWhisper}>
-                    Download engine (≈ 9 MB)
+                    {engineDownloadLabel}
                   </Button>
                 )}
               </section>
@@ -283,7 +326,19 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   PATH or system installation.
                 </p>
                 {installingOpenCode && opencodeInstallMessage && (
-                  <p className="mt-2 text-[10.5px] leading-[1.6] text-accent-400">{opencodeInstallMessage}</p>
+                  <div className="mt-2 space-y-1.5">
+                    <p className="text-[10.5px] leading-[1.6] text-accent-400">{opencodeInstallMessage}</p>
+                    {opencodeInstallProgress?.detail && (
+                      <>
+                        <ProgressBar percent={Math.max(0, opencodeInstallProgress.detail.percent)} />
+                        <p className="text-[10px] tabular-nums text-ink-500">
+                          {opencodeInstallProgress.detail.total > 0
+                            ? `${formatBytes(opencodeInstallProgress.detail.received)} / ${formatBytes(opencodeInstallProgress.detail.total)} (${opencodeInstallProgress.detail.percent}%)`
+                            : `${formatBytes(opencodeInstallProgress.detail.received)} downloaded`}
+                        </p>
+                      </>
+                    )}
+                  </div>
                 )}
                 {opencode?.state !== 'present' && !installingOpenCode && (
                   <Button className="mt-3" size="sm" variant="primary" onClick={onInstallOpenCode}>

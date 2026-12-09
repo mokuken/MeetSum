@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs'
-import { readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getWhisperModel, type DownloadProgress, type WhisperRuntimeStatus } from '../shared/types'
+import {
+  getWhisperModel,
+  type DownloadProgress,
+  type TranscriptionDevice,
+  type WhisperRuntimeStatus
+} from '../shared/types'
 import { extractZip, findFile, moveDirectoryContents } from './archive'
 import { downloadFile, fileExists, sha256File } from './download'
 import { Errors, UserFacingError } from './errors'
@@ -9,17 +14,36 @@ import type { AppPaths } from './paths'
 import { runProcess } from './process'
 
 /**
- * Pinned whisper.cpp Windows build. Nightly "b###" artefacts are the only ones
- * that ship prebuilt Windows binaries, so we pin a known-good one and verify
- * its SHA-256. Replacing it with a newer build only requires updating these
- * constants.
+ * Pinned whisper.cpp Windows builds. Nightly "b###" artefacts are the only ones
+ * that ship prebuilt Windows binaries, so we pin known-good ones and verify
+ * their SHA-256. Replacing with a newer build requires updating these constants.
  */
-export const WHISPER_ENGINE = {
-  id: 'b5907',
-  version: '1.9.x',
-  url: 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip',
-  sha256: 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b',
-  size: 9168428
+export interface WhisperEngineBuild {
+  id: string
+  version: string
+  label: string
+  url: string
+  sha256: string
+  size: number
+}
+
+export const WHISPER_ENGINES: Record<TranscriptionDevice, WhisperEngineBuild> = {
+  cpu: {
+    id: 'b5907',
+    version: '1.9.x',
+    label: 'CPU',
+    url: 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip',
+    sha256: 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b',
+    size: 9168428
+  },
+  gpu: {
+    id: 'b5907-cuda-12.4.0',
+    version: '1.9.x (CUDA 12.4)',
+    label: 'GPU (NVIDIA CUDA)',
+    url: 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip',
+    sha256: '34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039',
+    size: 735571214
+  }
 }
 
 const MODEL_BASE_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main'
@@ -30,19 +54,35 @@ export type InstallReporter = (event: {
   detail?: DownloadProgress
 }) => void
 
+export function getWhisperEngine(device: TranscriptionDevice): WhisperEngineBuild {
+  return WHISPER_ENGINES[device] ?? WHISPER_ENGINES.cpu
+}
+
 export class WhisperEngine {
   constructor(private readonly paths: AppPaths) {}
 
-  get cliPath(): string {
-    return join(this.paths.whisperDir, 'whisper-cli.exe')
+  engineDir(device: TranscriptionDevice): string {
+    return device === 'gpu' ? this.paths.whisperGpuDir : this.paths.whisperCpuDir
+  }
+
+  cliPath(device: TranscriptionDevice): string {
+    const preferred = join(this.engineDir(device), 'whisper-cli.exe')
+    if (device === 'cpu' && !existsSync(preferred)) {
+      const legacy = join(this.paths.whisperDir, 'whisper-cli.exe')
+      if (existsSync(legacy)) return legacy
+    }
+    return preferred
   }
 
   modelPath(modelId: string): string {
     return join(this.paths.modelsDir, getWhisperModel(modelId).fileName)
   }
 
-  async status(modelId: string): Promise<WhisperRuntimeStatus> {
-    const engineOk = existsSync(this.cliPath)
+  async status(modelId: string, device: TranscriptionDevice = 'cpu'): Promise<WhisperRuntimeStatus> {
+    const engine = getWhisperEngine(device)
+    const legacyCpuCli = join(this.paths.whisperDir, 'whisper-cli.exe')
+    const engineOk =
+      existsSync(this.cliPath(device)) || (device === 'cpu' && existsSync(legacyCpuCli))
     const model = getWhisperModel(modelId)
     let modelBytes = 0
     try {
@@ -52,14 +92,10 @@ export class WhisperEngine {
     }
     const modelOk = modelBytes >= model.size * 0.98
 
-    let engineVersion: string | undefined
-    if (engineOk) {
-      engineVersion = WHISPER_ENGINE.version
-    }
-
     return {
       engine: engineOk ? 'present' : 'missing',
-      engineVersion,
+      engineVersion: engineOk ? engine.version : undefined,
+      device,
       modelId,
       model: modelOk ? 'present' : 'missing',
       modelBytes: modelOk ? modelBytes : 0,
@@ -67,24 +103,39 @@ export class WhisperEngine {
     }
   }
 
-  /** Downloads and installs the whisper.cpp binary bundle if needed. */
-  async ensureEngine(report: InstallReporter, signal?: AbortSignal): Promise<void> {
-    if (existsSync(this.cliPath)) return
+  /** Downloads and installs the whisper.cpp binary bundle for the selected device if needed. */
+  async ensureEngine(report: InstallReporter, device: TranscriptionDevice = 'cpu', signal?: AbortSignal): Promise<void> {
+    const engine = getWhisperEngine(device)
+    const cliPath = this.cliPath(device)
+    if (existsSync(cliPath)) return
 
-    report({ stage: 'engine', message: 'Downloading the transcription engine…' })
-    const zipPath = join(this.paths.cacheDir, `whisper-${WHISPER_ENGINE.id}.zip`)
+    // Migrate legacy single-folder CPU install (pre-device support) to the CPU runtime dir.
+    if (device === 'cpu') {
+      const legacyCli = join(this.paths.whisperDir, 'whisper-cli.exe')
+      if (legacyCli !== cliPath && existsSync(legacyCli)) {
+        await rm(this.engineDir(device), { recursive: true, force: true }).catch(() => undefined)
+        await mkdirSafe(this.engineDir(device))
+        await moveLegacyCpuInstall(this.paths.whisperDir, this.engineDir(device))
+        if (existsSync(cliPath)) return
+      }
+    }
+
+    report({ stage: 'engine', message: `Downloading the ${engine.label} transcription engine...` })
+    const zipPath = join(this.paths.cacheDir, `whisper-${engine.id}.zip`)
 
     await downloadFile({
-      url: WHISPER_ENGINE.url,
+      url: engine.url,
       destination: zipPath,
-      sha256: WHISPER_ENGINE.sha256,
-      expectedSize: WHISPER_ENGINE.size,
+      sha256: engine.sha256,
+      expectedSize: engine.size,
       signal,
-      onProgress: (detail) => report({ stage: 'engine', message: 'Downloading the transcription engine…', detail })
+      onProgress: (detail) =>
+        report({ stage: 'engine', message: `Downloading the ${engine.label} transcription engine…`, detail })
     })
 
-    report({ stage: 'engine', message: 'Installing the transcription engine…' })
+    report({ stage: 'engine', message: `Installing the ${engine.label} transcription engine…` })
     const staging = join(this.paths.tempDir, `whisper-install-${Date.now()}`)
+    const targetDir = this.engineDir(device)
     try {
       await extractZip(zipPath, staging)
       const cli = await findFile(staging, (name) => name.toLowerCase() === 'whisper-cli.exe')
@@ -93,23 +144,29 @@ export class WhisperEngine {
           detail: 'whisper-cli.exe was not found inside the downloaded archive.'
         })
       }
-      const releaseDir = cli.slice(0, cli.lastIndexOf('\\'))
-      await rm(this.paths.whisperDir, { recursive: true, force: true })
-      await moveDirectoryContents(releaseDir, this.paths.whisperDir)
+      const releaseDir = cli.slice(0, Math.max(cli.lastIndexOf('\\'), cli.lastIndexOf('/')))
+      await rm(targetDir, { recursive: true, force: true })
+      await moveDirectoryContents(releaseDir, targetDir)
     } finally {
       await rm(staging, { recursive: true, force: true }).catch(() => undefined)
       await rm(zipPath, { force: true }).catch(() => undefined)
     }
 
-    const result = await runProcess(this.cliPath, ['--version'], { timeoutMs: 30_000 })
-    const looksAlive = /whisper|1\.\d+/i.test(result.stdout + result.stderr)
-    if (!existsSync(this.cliPath) || (result.code !== 0 && !looksAlive)) {
+    const result = await runProcess(cliPath, ['--help'], { timeoutMs: 30_000 })
+    const looksAlive = /whisper|usage|--model/i.test(result.stdout + result.stderr)
+    if (!existsSync(cliPath) || (result.code !== 0 && !looksAlive)) {
+      const detail = result.stderr || result.stdout
+      const hint =
+        device === 'gpu'
+          ? 'GPU mode requires a compatible NVIDIA GPU and up-to-date graphics driver/CUDA runtime support. Try CPU mode if this machine is not compatible.'
+          : 'Check that your antivirus did not quarantine the runtime, then set it up again.'
+      await rm(targetDir, { recursive: true, force: true }).catch(() => undefined)
       throw new UserFacingError('WHISPER_INSTALL_FAILED', 'The transcription engine failed to start.', {
-        detail: result.stderr || result.stdout,
-        hint: 'Check that your antivirus did not quarantine the runtime, then set it up again.'
+        detail,
+        hint
       })
     }
-    report({ stage: 'engine', message: 'Transcription engine ready.' })
+    report({ stage: 'engine', message: `${engine.label} transcription engine ready.` })
   }
 
   /** Downloads the chosen whisper model if it is not already on disk. */
@@ -152,6 +209,28 @@ export class WhisperEngine {
       if (entry.startsWith('ggml-')) {
         await rm(join(this.paths.modelsDir, entry), { force: true }).catch(() => undefined)
       }
+    }
+  }
+}
+
+async function mkdirSafe(path: string): Promise<void> {
+  await mkdir(path, { recursive: true })
+}
+
+async function moveLegacyCpuInstall(fromDir: string, toDir: string): Promise<void> {
+  // Move only top-level runtime files/folders except the new device subdirs.
+  const entries = await readdir(fromDir, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (entry.name === 'cpu' || entry.name === 'gpu') continue
+    const source = join(fromDir, entry.name)
+    const target = join(toDir, entry.name)
+    await rm(target, { recursive: true, force: true }).catch(() => undefined)
+    try {
+      await rename(source, target)
+    } catch {
+      const { cp } = await import('node:fs/promises')
+      await cp(source, target, { recursive: true })
+      await rm(source, { recursive: true, force: true }).catch(() => undefined)
     }
   }
 }

@@ -135,6 +135,7 @@ export function getWhisperModel(id: string): WhisperModelInfo {
 /* ------------------------------------------------------------------ */
 
 export type OverwritePolicy = 'ask' | 'overwrite' | 'timestamp'
+export type TranscriptionDevice = 'cpu' | 'gpu'
 
 export interface AppSettings {
   modelId: string
@@ -142,6 +143,8 @@ export interface AppSettings {
   language: string
   /** Try stereo diarization when the recording has separate channels */
   speakerDiarization: boolean
+  /** CPU (default) or GPU-accelerated transcription (NVIDIA CUDA, when available). */
+  transcriptionDevice: TranscriptionDevice
   /** Optional explicit OpenCode model ("provider/model"). Empty = OpenCode default */
   opencodeModel: string
   /** Ask every time, always overwrite, or always create a new file */
@@ -152,6 +155,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   modelId: DEFAULT_MODEL_ID,
   language: 'en',
   speakerDiarization: true,
+  transcriptionDevice: 'cpu',
   opencodeModel: '',
   overwritePolicy: 'ask'
 }
@@ -193,11 +197,18 @@ export interface DownloadProgress {
   percent: number
 }
 
+export interface RuntimeInstallProgress {
+  stage?: 'engine' | 'model'
+  message: string
+  detail?: DownloadProgress
+}
+
 export type EngineState = 'unknown' | 'missing' | 'present'
 
 export interface WhisperRuntimeStatus {
   engine: EngineState
   engineVersion?: string
+  device: TranscriptionDevice
   modelId: string
   model: EngineState
   modelBytes: number
@@ -334,6 +345,8 @@ export interface ElectronAPI {
 
   onTranscribeProgress(cb: (p: TranscribeProgress) => void): () => void
   onSummarizeProgress(cb: (p: SummarizeProgress) => void): () => void
+  onWhisperInstallProgress(cb: (p: RuntimeInstallProgress) => void): () => void
+  onOpenCodeInstallProgress(cb: (p: RuntimeInstallProgress) => void): () => void
 }
 
 export const IPC = {
@@ -355,6 +368,8 @@ export const IPC = {
   summarize: 'ai:summarize',
   summarizeCancel: 'ai:summarize-cancel',
   summarizeProgress: 'ai:summarize-progress',
+  whisperInstallProgress: 'whisper:install-progress',
+  opencodeInstallProgress: 'opencode:install-progress',
   loadSession: 'session:load',
   clearSession: 'session:clear',
   exportFile: 'file:export',

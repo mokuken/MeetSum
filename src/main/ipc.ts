@@ -14,6 +14,7 @@ import {
   type Transcript,
   type VideoInfo
 } from '../shared/types'
+import { getWhisperEngine } from './whisper'
 import { getExtension, isSupportedVideo } from './ffmpeg'
 import { Errors, UserFacingError, toAppError } from './errors'
 import type { AppPaths } from './paths'
@@ -140,7 +141,7 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
 
   ipcMain.handle(IPC.whisperStatus, async () => {
     const current = await settings.load()
-    return whisper.status(current.modelId)
+    return whisper.status(current.modelId, current.transcriptionDevice)
   })
 
   ipcMain.handle(IPC.whisperInstall, () =>
@@ -149,13 +150,14 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
       const controller = new AbortController()
       transcribeController?.abort()
       transcribeController = controller
+      const emit = channelFor(getWindow(), IPC.whisperInstallProgress)
       try {
-        await whisper.ensureEngine(() => undefined, controller.signal)
-        await whisper.ensureModel(current.modelId, () => undefined, controller.signal)
+        await whisper.ensureEngine((event) => emit(event), current.transcriptionDevice, controller.signal)
+        await whisper.ensureModel(current.modelId, (event) => emit(event), controller.signal)
       } finally {
         transcribeController = null
       }
-      return whisper.status(current.modelId)
+      return whisper.status(current.modelId, current.transcriptionDevice)
     })
   )
 
@@ -163,7 +165,8 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
 
   ipcMain.handle(IPC.opencodeInstall, () =>
     guarded(async () => {
-      await opencode.ensureInstalled(() => undefined)
+      const emit = channelFor(getWindow(), IPC.opencodeInstallProgress)
+      await opencode.ensureInstalled((event) => emit(event))
       return opencode.status()
     })
   )
@@ -184,13 +187,18 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
       }
       const current = await settings.load()
       const model = getWhisperModel(current.modelId)
-      const runtime = await whisper.status(current.modelId)
+      const engine = getWhisperEngine(current.transcriptionDevice)
+      const runtime = await whisper.status(current.modelId, current.transcriptionDevice)
       if (runtime.engine !== 'present' || runtime.model !== 'present') {
+        const engineHint =
+          runtime.engine !== 'present'
+            ? `Open Settings to download the ${engine.label} engine${current.transcriptionDevice === 'gpu' ? ' (NVIDIA CUDA)' : ''}.`
+            : `Open Settings to download the ${model.label} model (about ${(model.size / (1024 * 1024)).toFixed(0)} MB).`
         throw new UserFacingError(
           'TRANSCRIPTION_SETUP_REQUIRED',
           'The transcription engine or model is not installed yet.',
           {
-            hint: `Open Settings to download the ${model.label} model (about ${(model.size / (1024 * 1024)).toFixed(0)} MB), then transcribe again.`
+            hint: `${engineHint} Then transcribe again.`
           }
         )
       }

@@ -49,8 +49,10 @@ export default function App() {
     dismissToast,
     installingWhisper,
     whisperInstallMessage,
+    whisperInstallProgress,
     installingOpenCode,
     opencodeInstallMessage,
+    opencodeInstallProgress,
     checkingProvider,
     cleaning,
     notice,
@@ -281,8 +283,10 @@ export default function App() {
         storage={storage}
         installingWhisper={installingWhisper}
         whisperInstallMessage={whisperInstallMessage}
+        whisperInstallProgress={whisperInstallProgress}
         installingOpenCode={installingOpenCode}
         opencodeInstallMessage={opencodeInstallMessage}
+        opencodeInstallProgress={opencodeInstallProgress}
         checkingProvider={checkingProvider}
         appVersion={APP_VERSION}
         onInstallWhisper={() => void installWhisper()}

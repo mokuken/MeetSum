@@ -4,14 +4,15 @@ Meetsum is a portable Windows desktop app (Electron + React) that helps you turn
 
 ## What it does
 - **Upload a video** (MP4/MKV/MOV/WebM/AVI/M4V/MPEG/WMV/FLV/TS). Preview it in-app; if your codec isn’t playable in Chromium, transcription still works via FFmpeg.
-- **Transcribe locally** with **whisper.cpp** (downloaded on demand). Output includes timestamps, optional stereo speaker labels, search, click-to-seek, and export (TXT/SRT).
+- **Transcribe locally** with **whisper.cpp** (downloaded on demand). Choose **CPU** (default) or **GPU (NVIDIA CUDA)** in Settings. Output includes timestamps, optional stereo speaker labels, search, click-to-seek, and export (TXT/SRT).
 - **Summarize with OpenCode** using the managed **OpenCode CLI** (downloaded on demand). Produces a structured Markdown summary (Overview, Participants, Discussion Points, Decisions, Action Items, Issues/Concerns, Next Steps).
 - **Exports**: copy/export transcript (TXT/SRT) and summary (MD/TXT). Originals are never modified/deleted.
 
 ## Requirements (development)
 - Windows 10/11 (x64)
 - Node.js 24+ and npm (project was developed with Node 24.21.0 / npm 11.19.0)
-- Internet access on first run to download: **OpenCode runtime** (~135 MB), **Whisper engine** (~9 MB), and a **Whisper model** (e.g. `small.en` ~466 MB)
+- Internet access on first run to download: **OpenCode runtime** (~135 MB), **Whisper engine** (CPU ~9 MB, or GPU/NVIDIA CUDA ~702 MB), and a **Whisper model** (e.g. `small.en` ~466 MB)
+- For **GPU transcription (optional)**: a compatible NVIDIA GPU and working NVIDIA graphics driver. If GPU mode fails on your system, switch back to CPU.
 
 Note: FFmpeg is bundled from `ffmpeg-static` in dev; for packaging it is copied into `buildResources/ffmpeg` by `scripts/prepare-dist.cjs`.
 
@@ -25,8 +26,10 @@ The app stores data under `%LOCALAPPDATA%\MeetingSummarizer` (runtime, models, c
 
 ## First-time setup in the app
 1. **Transcription (Settings → Transcription)**
-   - Download the Whisper engine if prompted, then download a model (default **small.en**).
+   - Choose **Transcription device**: **CPU** (recommended) or **GPU (NVIDIA CUDA)**.
+   - Download the selected Whisper engine if prompted, then download a model (default **small.en**).
    - Optional: choose language (ignored for `.en` models) and toggle speaker separation (stereo only).
+   - GPU note: the CUDA engine is a large download and only works on compatible NVIDIA systems. CPU remains available as a fallback.
 2. **AI summary (Settings → AI Summary)**
    - Click **Set up OpenCode** to download the managed runtime.
    - Click **Configure provider** and complete `opencode auth login` in the opened console window (sign in to a provider like Google/OpenRouter/etc.). Return to the app and click **Recheck**.

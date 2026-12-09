@@ -7,7 +7,7 @@ import { Errors, UserFacingError } from './errors'
 import { extractAudio } from './ffmpeg'
 import type { AppPaths } from './paths'
 import { runProcess } from './process'
-import type { WhisperEngine } from './whisper'
+import { getWhisperEngine, type WhisperEngine } from './whisper'
 
 interface WhisperJson {
   result?: { language?: string }
@@ -51,6 +51,8 @@ export class TranscriptionService {
   ): Promise<TranscriptionResult> {
     const notes: string[] = []
     const model = getWhisperModel(request.settings.modelId)
+    const device = request.settings.transcriptionDevice ?? 'cpu'
+    const engine = getWhisperEngine(device)
     const jobDir = this.paths.newJobDir('transcribe')
     const audioPath = join(jobDir, 'audio.wav')
     const jsonBase = join(jobDir, 'transcript')
@@ -65,7 +67,7 @@ export class TranscriptionService {
 
       await this.whisper.ensureEngine((event) => {
         report('downloading-engine', event.detail?.percent ?? -1, event.message, event.detail)
-      }, signal)
+      }, device, signal)
 
       await this.whisper.ensureModel(request.settings.modelId, (event) => {
         report('downloading-model', event.detail?.percent ?? -1, event.message, event.detail)
@@ -92,7 +94,7 @@ export class TranscriptionService {
         notes.push('This recording has a single audio channel, so speakers could not be separated.')
       }
 
-      report('transcribing', 0, `Transcribing with ${model.label}…`)
+      report('transcribing', 0, `Transcribing with ${model.label} (${engine.label})…`)
 
       let lastTranscribePercent = 0
 
@@ -108,7 +110,7 @@ export class TranscriptionService {
       ]
       if (useDiarization) args.push('-di')
 
-      const result = await runProcess(this.whisper.cliPath, args, {
+      const result = await runProcess(this.whisper.cliPath(device), args, {
         timeoutMs: 8 * 60 * 60 * 1000,
         signal,
         onStderr: (chunk) => {
@@ -134,6 +136,15 @@ export class TranscriptionService {
         }
         if (/out of memory|failed to allocate|bad_alloc/i.test(combined)) {
           throw Errors.insufficientResources(combined.slice(-1000))
+        }
+        if (
+          device === 'gpu' &&
+          /cuda|cublas|cudnn|gpu|no cuda|driver version|nvml|out of device memory|device-side assert/i.test(combined)
+        ) {
+          throw new UserFacingError('TRANSCRIPTION_GPU_FAILED', 'GPU transcription failed on this machine.', {
+            detail: combined.slice(-2000),
+            hint: 'Make sure an NVIDIA GPU with a compatible driver/CUDA runtime is available, or switch Transcription device to CPU in Settings.'
+          })
         }
         throw Errors.transcriptionFailed(combined.slice(-2000))
       }
