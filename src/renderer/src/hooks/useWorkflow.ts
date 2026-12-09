@@ -1,0 +1,563 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type {
+  AppError,
+  AppSettings,
+  OpenCodeRuntimeStatus,
+  SummarizeProgress,
+  Summary,
+  TranscribeProgress,
+  Transcript,
+  VideoInfo,
+  WhisperRuntimeStatus
+} from '@shared/types'
+import { DEFAULT_SETTINGS, getWhisperModel } from '@shared/types'
+import { copyToClipboard, formatBytes } from '../lib/format'
+import { toMediaUrl } from '../lib/media'
+
+export type Tab = 'transcript' | 'summary'
+
+interface StorageInfo {
+  baseDir: string
+  tempBytes: number
+  modelsBytes: number
+}
+
+interface Toast {
+  id: number
+  tone: 'info' | 'success' | 'error'
+  message: string
+}
+
+function transcriptPlainText(transcript: Transcript): string {
+  return transcript.segments
+    .map((segment) => {
+      const total = Math.floor(segment.startMs / 1000)
+      const h = Math.floor(total / 3600)
+      const m = Math.floor((total % 3600) / 60)
+      const s = total % 60
+      const pad = (v: number): string => String(v).padStart(2, '0')
+      const stamp = h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
+      const speaker = segment.speaker ? ` ${segment.speaker}:` : ''
+      return `[${stamp}]${speaker} ${segment.text}`
+    })
+    .join('\n')
+}
+
+function transcriptSrt(transcript: Transcript): string {
+  const pad = (value: number, size = 2): string => String(value).padStart(size, '0')
+  const stamp = (ms: number): string => {
+    const total = Math.max(0, Math.round(ms))
+    const h = Math.floor(total / 3_600_000)
+    const m = Math.floor((total % 3_600_000) / 60_000)
+    const s = Math.floor((total % 60_000) / 1000)
+    return `${pad(h)}:${pad(m)}:${pad(s)},${pad(total % 1000, 3)}`
+  }
+  return transcript.segments
+    .map((segment, index) => {
+      const suffix = segment.speaker ? ` (${segment.speaker})` : ''
+      return `${index + 1}\n${stamp(segment.startMs)} --> ${stamp(segment.endMs)}\n${segment.text}${suffix}\n`
+    })
+    .join('\n')
+}
+
+/** Strips the most common Markdown syntax for the plain-text summary export. */
+function summaryPlainText(markdown: string): string {
+  return markdown
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/^\s*\|(.+)\|\s*$/gm, (line) =>
+      line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim())
+        .join('  ·  ')
+    )
+    .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '')
+    .trim()
+}
+
+export function useWorkflow() {
+  const api = window.meetsum
+
+  const [video, setVideo] = useState<VideoInfo | null>(null)
+  const [transcript, setTranscript] = useState<Transcript | null>(null)
+  const [notes, setNotes] = useState<string[]>([])
+  const [summary, setSummary] = useState<Summary | null>(null)
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const [whisper, setWhisper] = useState<WhisperRuntimeStatus | null>(null)
+  const [opencode, setOpencode] = useState<OpenCodeRuntimeStatus | null>(null)
+  const [storage, setStorage] = useState<StorageInfo | null>(null)
+  const [tab, setTab] = useState<Tab>('transcript')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  const [transcribeProgress, setTranscribeProgress] = useState<TranscribeProgress | null>(null)
+  const [summarizeProgress, setSummarizeProgress] = useState<SummarizeProgress | null>(null)
+  const [transcribing, setTranscribing] = useState(false)
+  const [summarizing, setSummarizing] = useState(false)
+  const [error, setError] = useState<AppError | null>(null)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [installingWhisper, setInstallingWhisper] = useState(false)
+  const [whisperInstallMessage, setWhisperInstallMessage] = useState('')
+  const [installingOpenCode, setInstallingOpenCode] = useState(false)
+  const [opencodeInstallMessage, setOpencodeInstallMessage] = useState('')
+  const [checkingProvider, setCheckingProvider] = useState(false)
+  const [cleaning, setCleaning] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const toastId = useRef(0)
+  const timers = useRef<number[]>([])
+  const currentVideoRef = useRef<VideoInfo | null>(null)
+  currentVideoRef.current = video
+
+  const pushToast = useCallback((message: string, tone: Toast['tone'] = 'info') => {
+    const id = ++toastId.current
+    setToasts((current) => [...current, { id, tone, message }])
+    const timer = window.setTimeout(() => {
+      setToasts((current) => current.filter((toast) => toast.id !== id))
+    }, 4200) as unknown as number
+    timers.current.push(timer)
+  }, [])
+
+  const refreshWhisper = useCallback(async () => {
+    const status = await api.getWhisperStatus()
+    setWhisper(status)
+    return status
+  }, [api])
+
+  const refreshOpenCode = useCallback(async () => {
+    const status = await api.getOpenCodeStatus()
+    setOpencode(status)
+    return status
+  }, [api])
+
+  void refreshOpenCode
+
+  const refreshStorage = useCallback(async () => {
+    const info = await api.getStorageInfo()
+    setStorage(info)
+  }, [api])
+
+  // Subscribe to streaming progress from the main process.
+  useEffect(() => {
+    const offTranscribe = api.onTranscribeProgress((progress) => {
+      setTranscribeProgress(progress)
+      if (progress.stage === 'done' || progress.stage === 'cancelled' || progress.stage === 'error') {
+        if (progress.stage !== 'error') setTranscribing(false)
+      }
+    })
+    const offSummarize = api.onSummarizeProgress((progress) => {
+      setSummarizeProgress(progress)
+      if (progress.stage === 'done' || progress.stage === 'cancelled' || progress.stage === 'error') {
+        if (progress.stage !== 'error') setSummarizing(false)
+      }
+    })
+    return () => {
+      offTranscribe()
+      offSummarize()
+    }
+  }, [api])
+
+  useEffect(() => {
+    return () => {
+      timers.current.forEach((timer) => window.clearTimeout(timer))
+    }
+  }, [])
+
+  // Initial load: settings, runtime status, and the last local session.
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const [loadedSettings, status, opencodeStatus, snapshot] = await Promise.all([
+        api.getSettings(),
+        api.getWhisperStatus(),
+        api.getOpenCodeStatus(),
+        api.loadSession()
+      ])
+      if (cancelled) return
+      setSettings(loadedSettings)
+      setWhisper(status)
+      setOpencode(opencodeStatus)
+      if (snapshot) {
+        if (snapshot.video) setVideo(snapshot.video)
+        if (snapshot.transcript) setTranscript(snapshot.transcript)
+        if (snapshot.summary) {
+          setSummary(snapshot.summary)
+          setTab('summary')
+        }
+        if (snapshot.notes?.length) setNotes(snapshot.notes)
+      }
+      void refreshStorage()
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [api, refreshStorage])
+
+  // Recheck the provider when the user returns from the auth console.
+  useEffect(() => {
+    const onFocus = (): void => {
+      if (!opencode || opencode.state !== 'present') return
+      void api.checkOpenCodeAuth().then((status) => setOpencode(status))
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [api, opencode])
+
+  const mediaUrl = useMemo(() => (video ? toMediaUrl(video.path) : null), [video])
+
+  const onDuration = useCallback((ms: number) => {
+    setVideo((current) => (current && current.durationMs !== ms ? { ...current, durationMs: ms } : current))
+  }, [])
+
+  const loadVideo = useCallback(
+    (info: VideoInfo): void => {
+      setVideo(info)
+      setTab('transcript')
+      setError(null)
+      setSummary(null)
+      setNotes([])
+      setTranscribeProgress(null)
+      setSummarizeProgress(null)
+    },
+    []
+  )
+
+  const pickVideo = useCallback(async () => {
+    if (transcript && !window.confirm('Loading a new recording clears the current transcript and summary. Continue?')) {
+      return
+    }
+    setError(null)
+    const result = await api.pickVideo()
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    if (!result.value) return
+    const info = result.value
+    if (transcript) setTranscript(null)
+    loadVideo(info)
+    pushToast(`Loaded ${info.name}`, 'success')
+  }, [api, transcript, loadVideo, pushToast])
+
+  const acceptDroppedVideo = useCallback(
+    async (filePath: string) => {
+      if (transcript && !window.confirm('Loading a new recording clears the current transcript and summary. Continue?')) {
+        return
+      }
+      const result = await api.acceptVideo(filePath)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      if (transcript) setTranscript(null)
+      loadVideo(result.value)
+      pushToast(`Loaded ${result.value.name}`, 'success')
+    },
+    [api, transcript, loadVideo, pushToast]
+  )
+
+  const ensureReadyForTranscription = useCallback(async (): Promise<boolean> => {
+    const status = await refreshWhisper()
+    const selected = getWhisperModel(settings.modelId)
+    if (status.engine !== 'present' || status.model !== 'present') {
+      setSettingsOpen(true)
+      setNotice(
+        `Download the ${selected.label} model (${formatBytes(selected.size)}) and the Whisper engine to start transcribing.`
+      )
+      pushToast('Set up the transcription engine first', 'info')
+      return false
+    }
+    return true
+  }, [refreshWhisper, settings.modelId, pushToast])
+
+  const startTranscription = useCallback(async () => {
+    const current = currentVideoRef.current
+    if (!current) {
+      pushToast('Upload a recording first', 'info')
+      return
+    }
+    if (!(await ensureReadyForTranscription())) return
+
+    setError(null)
+    setTranscribing(true)
+    setTab('transcript')
+    setTranscribeProgress({ stage: 'preparing', percent: 0, message: 'Preparing recording…' })
+
+    const result = await api.transcribe(current.path, current.durationMs)
+    if (!result.ok) {
+      setTranscribing(false)
+      if (result.error.code === 'CANCELLED') {
+        pushToast('Transcription cancelled', 'info')
+      } else {
+        setError(result.error)
+      }
+      return
+    }
+    const outcome = result.value
+    if (!outcome) {
+      setTranscribing(false)
+      setError({ code: 'TRANSCRIPTION_EMPTY', message: 'No transcript was produced.' })
+      return
+    }
+    setTranscript(outcome.transcript)
+    setNotes(outcome.notes ?? [])
+    setTranscribing(false)
+    setTab('transcript')
+    setSummary(null)
+    pushToast('Transcription completed', 'success')
+    void refreshStorage()
+  }, [api, ensureReadyForTranscription, pushToast, refreshStorage])
+
+  const cancelTranscription = useCallback(async () => {
+    await api.cancelTranscribe()
+    setTranscribing(false)
+    setTranscribeProgress({ stage: 'cancelled', percent: -1, message: 'Transcription cancelled.' })
+    pushToast('Transcription cancelled', 'info')
+  }, [api, pushToast])
+
+  const canSummarize =
+    !!transcript && !transcribing && !summarizing && opencode?.state === 'present' && opencode.configured
+
+  const startSummary = useCallback(async () => {
+    if (!transcript) {
+      pushToast('Transcribe the recording first', 'info')
+      return
+    }
+    if (!opencode || opencode.state !== 'present') {
+      setSettingsOpen(true)
+      setNotice('Set up the OpenCode runtime first. It is downloaded once into the app-managed folder.')
+      return
+    }
+    if (!opencode.configured) {
+      setSettingsOpen(true)
+      setNotice('Configure an AI provider before generating a summary.')
+      return
+    }
+
+    setError(null)
+    setSummarizing(true)
+    setTab('summary')
+    setSummarizeProgress({ stage: 'preparing', message: 'Preparing prompt…' })
+
+    const result = await api.summarize(transcript)
+    if (!result.ok) {
+      setSummarizing(false)
+      if (result.error.code === 'CANCELLED') {
+        pushToast('Summary cancelled', 'info')
+      } else {
+        setError(result.error)
+      }
+      return
+    }
+    setSummary(result.value)
+    setSummarizing(false)
+    setSummarizeProgress({ stage: 'done', message: 'Summary ready.' })
+    pushToast('Meeting summary ready', 'success')
+  }, [api, transcript, opencode, pushToast])
+
+  const cancelSummary = useCallback(async () => {
+    await api.cancelSummarize()
+    setSummarizing(false)
+    setSummarizeProgress({ stage: 'cancelled', message: 'Summary cancelled.' })
+    pushToast('Summary cancelled', 'info')
+  }, [api, pushToast])
+
+  const copyTranscript = useCallback(async () => {
+    if (!transcript) return
+    const ok = await copyToClipboard(transcriptPlainText(transcript))
+    pushToast(ok ? 'Transcript copied to clipboard' : 'Could not copy transcript', ok ? 'success' : 'error')
+  }, [transcript, pushToast])
+
+  const copySummary = useCallback(async () => {
+    if (!summary) return
+    const ok = await copyToClipboard(summary.markdown)
+    pushToast(ok ? 'Summary copied to clipboard' : 'Could not copy summary', ok ? 'success' : 'error')
+  }, [summary, pushToast])
+
+  const exportTranscript = useCallback(
+    async (kind: 'txt' | 'srt') => {
+      if (!transcript || !currentVideoRef.current) return
+      const base = currentVideoRef.current.name.replace(/\.[^.]+$/, '')
+      const result = await api.exportFile({
+        kind: kind === 'txt' ? 'transcript-txt' : 'transcript-srt',
+        suggestedName: `${base} - transcript`,
+        content: kind === 'txt' ? transcriptPlainText(transcript) : transcriptSrt(transcript)
+      })
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      if (result.value.saved) pushToast(`Transcript exported to ${result.value.path}`, 'success')
+    },
+    [api, transcript, pushToast]
+  )
+
+  const exportSummary = useCallback(
+    async (kind: 'md' | 'txt') => {
+      if (!summary) return
+      const base = currentVideoRef.current?.name.replace(/\.[^.]+$/, '') ?? 'meeting'
+      const result = await api.exportFile({
+        kind: kind === 'md' ? 'summary-md' : 'summary-txt',
+        suggestedName: `${base} - summary`,
+        content: kind === 'md' ? summary.markdown : summaryPlainText(summary.markdown)
+      })
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      if (result.value.saved) pushToast(`Summary exported to ${result.value.path}`, 'success')
+    },
+    [api, summary, pushToast]
+  )
+
+  const updateSettings = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      const next = { ...settings, ...patch }
+      setSettings(next)
+      await api.saveSettings(next)
+      const status = await refreshWhisper()
+      if (patch.modelId && status.modelId !== next.modelId) {
+        const model = getWhisperModel(next.modelId)
+        setWhisper({
+          engine: status.engine,
+          engineVersion: status.engineVersion,
+          modelId: next.modelId,
+          model: 'missing',
+          modelBytes: 0,
+          modelSize: model.size
+        })
+      }
+    },
+    [api, settings, refreshWhisper]
+  )
+
+  const installWhisper = useCallback(async () => {
+    setInstallingWhisper(true)
+    setWhisperInstallMessage('Starting download…')
+    setNotice(null)
+    const result = await api.installWhisper()
+    setInstallingWhisper(false)
+    setWhisperInstallMessage('')
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setWhisper(result.value)
+    pushToast('Transcription engine ready', 'success')
+    void refreshStorage()
+  }, [api, pushToast, refreshStorage])
+
+  const installOpenCode = useCallback(async () => {
+    setInstallingOpenCode(true)
+    setOpencodeInstallMessage('Starting download…')
+    setNotice(null)
+    const result = await api.installOpenCode()
+    setInstallingOpenCode(false)
+    setOpencodeInstallMessage('')
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    const opencodeStatus = result.value
+    setOpencode(opencodeStatus)
+    pushToast(`OpenCode ${opencodeStatus.version ?? ''} installed`, 'success')
+    if (!opencodeStatus.configured) {
+      setNotice('OpenCode is installed. Next, click “Configure provider” to connect an AI account.')
+    }
+  }, [api, pushToast])
+
+  const configureProvider = useCallback(async () => {
+    const result = await api.openOpenCodeTerminal()
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setNotice('Finish signing in to your provider in the console window, then return here and click Recheck.')
+  }, [api])
+
+  const recheckProvider = useCallback(async () => {
+    setCheckingProvider(true)
+    const status = await api.checkOpenCodeAuth()
+    setOpencode(status)
+    setCheckingProvider(false)
+    pushToast(
+      status.configured ? `Provider configured: ${status.message}` : 'No provider configured yet',
+      status.configured ? 'success' : 'info'
+    )
+  }, [api, pushToast])
+
+  const cleanupTemp = useCallback(async () => {
+    setCleaning(true)
+    const result = await api.cleanupTemp()
+    setCleaning(false)
+    await refreshStorage()
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    pushToast(
+      result.value.removedBytes > 0
+        ? `Removed ${formatBytes(result.value.removedBytes)} of temporary files`
+        : 'No temporary files to remove',
+      'success'
+    )
+  }, [api, pushToast, refreshStorage])
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id))
+  }, [])
+
+  return {
+    video,
+    mediaUrl,
+    transcript,
+    notes,
+    summary,
+    settings,
+    whisper,
+    opencode,
+    storage,
+    tab,
+    setTab,
+    settingsOpen,
+    setSettingsOpen,
+    transcribing,
+    transcribeProgress,
+    summarizing,
+    summarizeProgress,
+    error,
+    setError,
+    toasts,
+    dismissToast,
+    installingWhisper,
+    whisperInstallMessage,
+    installingOpenCode,
+    opencodeInstallMessage,
+    checkingProvider,
+    cleaning,
+    notice,
+    setNotice,
+    pickVideo,
+    acceptDroppedVideo,
+    onDuration,
+    startTranscription,
+    cancelTranscription,
+    canSummarize,
+    startSummary,
+    cancelSummary,
+    copyTranscript,
+    copySummary,
+    exportTranscript,
+    exportSummary,
+    updateSettings,
+    installWhisper,
+    installOpenCode,
+    configureProvider,
+    recheckProvider,
+    cleanupTemp,
+    refreshStorage
+  }
+}

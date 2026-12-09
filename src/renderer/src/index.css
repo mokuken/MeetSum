@@ -1,0 +1,360 @@
+@import 'tailwindcss';
+
+/* ------------------------------------------------------------------ */
+/* Typefaces                                                           */
+/* Instrument Sans carries the interface, Newsreader the documents     */
+/* Meetsum produces, IBM Plex Mono the timecodes and machine data.     */
+/* ------------------------------------------------------------------ */
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url('./assets/fonts/instrument-sans-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('./assets/fonts/newsreader-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/ibm-plex-mono-400-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./assets/fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+}
+
+/* ------------------------------------------------------------------ */
+/* Design tokens                                                       */
+/* Graphite surfaces, warm paper text, one brass signal colour.        */
+/* ------------------------------------------------------------------ */
+@theme {
+  --font-sans: 'Instrument Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+
+  --color-ink-950: #0a0b0d;
+  --color-ink-900: #101216;
+  --color-ink-850: #15181c;
+  --color-ink-800: #1b1f24;
+  --color-ink-750: #22272d;
+  --color-ink-700: #2b3138;
+  --color-ink-650: #333a42;
+  --color-ink-600: #3d454d;
+  --color-ink-500: #757f89;
+  --color-ink-400: #87919a;
+  --color-ink-300: #b1b9c1;
+  --color-ink-200: #d5dadf;
+  --color-ink-100: #eff0ed;
+
+  --color-paper-50: #faf7f0;
+  --color-paper-100: #eee8dc;
+  --color-paper-200: #ded7c7;
+
+  --color-accent-300: #f2d39a;
+  --color-accent-400: #e6be7a;
+  --color-accent-500: #d6a45c;
+  --color-accent-600: #b9873f;
+  --color-accent-700: #8e6730;
+
+  /* Semantic hues, tuned to the same graphite temperature. */
+  --color-emerald-100: #e4eee6;
+  --color-emerald-200: #c7dccb;
+  --color-emerald-300: #a8c9b0;
+  --color-emerald-400: #8fbe9c;
+  --color-emerald-500: #74a886;
+  --color-emerald-950: #101a13;
+
+  --color-amber-200: #f3d6a5;
+  --color-amber-300: #e7be7c;
+  --color-amber-400: #dca95f;
+  --color-amber-500: #c98f3f;
+
+  --color-red-100: #f6ddd9;
+  --color-red-200: #efc1bb;
+  --color-red-300: #e5a29a;
+  --color-red-400: #d97c72;
+  --color-red-500: #c75f55;
+  --color-red-950: #1d0f0e;
+
+  --radius-panel: 0.75rem;
+  --radius-control: 0.5rem;
+  --radius-chip: 0.3125rem;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  * {
+    border-color: color-mix(in oklab, var(--color-ink-600) 70%, transparent);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-ink-950);
+    background-image: radial-gradient(120% 90% at 50% -20%, #0e1013 0%, var(--color-ink-950) 62%);
+    color: var(--color-ink-100);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    font-feature-settings: 'cv05' 1;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    letter-spacing: inherit;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent-500) 35%, transparent);
+    color: var(--color-paper-50);
+  }
+
+  :where(button, a, [role='button'], [role='switch']):focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--color-accent-500) 85%, transparent);
+    outline-offset: 2px;
+  }
+
+  mark {
+    color: inherit;
+  }
+}
+
+/* Slim scrollbars that recede into the graphite surfaces. */
+@layer utilities {
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-700) transparent;
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background: var(--color-ink-700);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-600);
+    background-clip: content-box;
+  }
+  .no-drag {
+    -webkit-app-region: no-drag;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Rendered Markdown summaries — set like a printed meeting record.    */
+/* ------------------------------------------------------------------ */
+.markdown {
+  max-width: 68ch;
+  color: var(--color-ink-200);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  line-height: 1.72;
+  letter-spacing: 0.001em;
+  overflow-wrap: anywhere;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  color: var(--color-ink-100);
+  font-family: var(--font-serif);
+  font-weight: 550;
+  letter-spacing: -0.012em;
+  line-height: 1.22;
+}
+.markdown h1 {
+  font-size: 1.55rem;
+  margin: 0 0 0.85rem;
+}
+.markdown h2 {
+  font-size: 1.17rem;
+  margin: 1.9rem 0 0.55rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-ink-600) 55%, transparent);
+}
+.markdown h3 {
+  font-size: 1.02rem;
+  margin: 1.35rem 0 0.35rem;
+  color: var(--color-ink-100);
+}
+.markdown p {
+  margin: 0.6rem 0;
+}
+.markdown ul,
+.markdown ol {
+  margin: 0.5rem 0 0.9rem;
+  padding-left: 1.25rem;
+}
+.markdown li {
+  margin: 0.3rem 0;
+  padding-left: 0.15rem;
+}
+.markdown li::marker {
+  color: var(--color-ink-500);
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown strong {
+  color: var(--color-ink-100);
+  font-weight: 600;
+}
+.markdown em {
+  font-style: italic;
+}
+.markdown a {
+  color: var(--color-accent-400);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--color-accent-500) 50%, transparent);
+  text-underline-offset: 0.18em;
+}
+.markdown a:hover {
+  color: var(--color-accent-300);
+}
+.markdown code {
+  background: var(--color-ink-850);
+  border: 1px solid color-mix(in oklab, var(--color-ink-600) 60%, transparent);
+  border-radius: 4px;
+  padding: 0.08rem 0.32rem;
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+}
+.markdown pre {
+  background: var(--color-ink-900);
+  border: 1px solid color-mix(in oklab, var(--color-ink-600) 60%, transparent);
+  border-radius: 8px;
+  padding: 0.9rem;
+  overflow-x: auto;
+  margin: 0.9rem 0;
+}
+.markdown pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 0.82em;
+}
+.markdown blockquote {
+  border-left: 2px solid var(--color-accent-600);
+  background: color-mix(in oklab, var(--color-accent-500) 6%, transparent);
+  border-radius: 0 6px 6px 0;
+  margin: 0.9rem 0;
+  padding: 0.45rem 0.9rem;
+  color: var(--color-ink-300);
+}
+.markdown blockquote p {
+  margin: 0.2rem 0;
+}
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.8rem 0 1.1rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid color-mix(in oklab, var(--color-ink-600) 55%, transparent);
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown th {
+  background: var(--color-ink-850);
+  color: var(--color-ink-100);
+  font-weight: 500;
+}
+.markdown tr:nth-child(even) td {
+  background: color-mix(in oklab, var(--color-ink-850) 35%, transparent);
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid color-mix(in oklab, var(--color-ink-600) 55%, transparent);
+  margin: 1.5rem 0;
+}
+
+/* Search hits inside the transcript. */
+mark.search-hit {
+  background: color-mix(in oklab, var(--color-accent-500) 24%, transparent);
+  color: var(--color-paper-50);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+mark.search-hit-active {
+  background: var(--color-accent-500);
+  color: var(--color-ink-950);
+}
+
+/* Indeterminate progress sweep. */
+@keyframes sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+.progress-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 25%;
+  background: linear-gradient(90deg, transparent, rgba(250, 247, 240, 0.45), transparent);
+  animation: sweep 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

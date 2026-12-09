@@ -1,0 +1,437 @@
+import { useEffect, useState } from 'react'
+import {
+  SUPPORTED_LANGUAGES,
+  WHISPER_MODELS,
+  type AppSettings,
+  type OpenCodeRuntimeStatus,
+  type WhisperRuntimeStatus
+} from '@shared/types'
+import {
+  AlertIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  InfoIcon,
+  LoaderIcon,
+  SparklesIcon,
+  WaveIcon,
+  XIcon
+} from './Icons'
+import { Badge, Button, SectionLabel, Toggle } from './ui'
+import { formatBytes } from '../lib/format'
+
+interface StorageInfo {
+  baseDir: string
+  tempBytes: number
+  modelsBytes: number
+}
+
+interface SettingsDrawerProps {
+  open: boolean
+  onClose(): void
+  settings: AppSettings
+  onChange(patch: Partial<AppSettings>): void
+  whisper: WhisperRuntimeStatus | null
+  opencode: OpenCodeRuntimeStatus | null
+  storage: StorageInfo | null
+  installingWhisper: boolean
+  whisperInstallMessage: string
+  installingOpenCode: boolean
+  opencodeInstallMessage: string
+  checkingProvider: boolean
+  appVersion: string
+  onInstallWhisper(): void
+  onInstallOpenCode(): void
+  onConfigureProvider(): void
+  onRecheckProvider(): void
+  onCleanup(): void
+  onRefreshStorage(): void
+  cleaning: boolean
+  notice?: string | null
+}
+
+export function SettingsDrawer(props: SettingsDrawerProps) {
+  const {
+    open,
+    onClose,
+    settings,
+    onChange,
+    whisper,
+    opencode,
+    storage,
+    installingWhisper,
+    whisperInstallMessage,
+    installingOpenCode,
+    opencodeInstallMessage,
+    checkingProvider,
+    appVersion,
+    onInstallWhisper,
+    onInstallOpenCode,
+    onConfigureProvider,
+    onRecheckProvider,
+    onCleanup,
+    onRefreshStorage,
+    cleaning,
+    notice
+  } = props
+
+  const [tab, setTab] = useState<'transcription' | 'ai' | 'storage' | 'about'>('transcription')
+
+  useEffect(() => {
+    if (open) onRefreshStorage()
+  }, [open, onRefreshStorage])
+
+  if (!open) return null
+
+  const selectedModel = WHISPER_MODELS.find((model) => model.id === settings.modelId)
+  const modelReady = whisper?.model === 'present' && whisper.modelId === settings.modelId
+  const engineReady = whisper?.engine === 'present'
+  const needsSetup = !engineReady || !modelReady
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-ink-950/70 backdrop-blur-[2px]" onClick={onClose} />
+      <aside className="relative flex h-full w-[520px] max-w-[92vw] flex-col border-l border-ink-700 bg-ink-900 shadow-[-24px_0_60px_-30px_rgba(0,0,0,0.85)]">
+        <header className="flex items-center justify-between border-b border-ink-700/60 px-5 py-4">
+          <div>
+            <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">Settings</h2>
+            <p className="mt-0.5 text-[10.5px] text-ink-400">Everything runs locally on this computer</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close settings"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-ink-400 transition-colors duration-150 hover:bg-ink-800 hover:text-ink-100"
+          >
+            <XIcon className="h-4 w-4" />
+          </button>
+        </header>
+
+        <nav className="flex gap-1 border-b border-ink-700/60 px-3 py-2">
+          {(
+            [
+              ['transcription', 'Transcription'],
+              ['ai', 'AI Summary'],
+              ['storage', 'Storage'],
+              ['about', 'About']
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`rounded-md px-3 py-1.5 text-[11.5px] font-medium transition-colors duration-150 ${
+                tab === id
+                  ? 'bg-ink-750/80 text-ink-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+                  : 'text-ink-400 hover:bg-ink-850 hover:text-ink-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {notice && (
+          <div className="mx-5 mt-3 rounded-md border border-emerald-500/25 bg-emerald-500/[0.07] px-3 py-2 text-[10.5px] leading-relaxed text-emerald-200">
+            {notice}
+          </div>
+        )}
+
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
+          {tab === 'transcription' && (
+            <div className="space-y-5">
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <WaveIcon className="h-4 w-4 text-accent-400" />
+                    <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">Whisper engine</p>
+                  </div>
+                  {installingWhisper ? (
+                    <Badge tone="accent">
+                      <LoaderIcon className="h-3 w-3 animate-spin" /> Installing
+                    </Badge>
+                  ) : engineReady ? (
+                    <Badge tone="success">
+                      <CheckIcon className="h-3 w-3" /> Installed
+                    </Badge>
+                  ) : (
+                    <Badge tone="warning">
+                      <AlertIcon className="h-3 w-3" /> Not installed
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
+                  whisper.cpp runs entirely offline. The engine is downloaded once into the app-managed runtime folder.
+                </p>
+                {installingWhisper && whisperInstallMessage && (
+                  <p className="mt-2 text-[10.5px] leading-[1.6] text-accent-400">{whisperInstallMessage}</p>
+                )}
+                {!engineReady && !installingWhisper && (
+                  <Button className="mt-3" size="sm" variant="primary" onClick={onInstallWhisper}>
+                    Download engine (≈ 9 MB)
+                  </Button>
+                )}
+              </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <SectionLabel>Model</SectionLabel>
+                <div className="relative mt-1.5">
+                  <select
+                    value={settings.modelId}
+                    onChange={(event) => onChange({ modelId: event.target.value })}
+                    className="h-9 w-full appearance-none rounded-md border border-ink-650 bg-ink-850 px-3 pr-8 text-[11.5px] text-ink-100 transition-colors duration-150 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
+                  >
+                    {WHISPER_MODELS.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.label} · {formatBytes(model.size)}
+                        {model.englishOnly ? '' : ' · multilingual'}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
+                </div>
+                {selectedModel && (
+                  <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">{selectedModel.description}</p>
+                )}
+                <div className="mt-2 flex items-center gap-2">
+                  {modelReady ? (
+                    <Badge tone="success">
+                      <CheckIcon className="h-3 w-3" /> Model ready
+                    </Badge>
+                  ) : (
+                    <Badge tone="warning">
+                      <AlertIcon className="h-3 w-3" /> Model not downloaded
+                    </Badge>
+                  )}
+                  {selectedModel && !modelReady && !installingWhisper && (
+                    <Button size="sm" variant="secondary" onClick={onInstallWhisper}>
+                      Download {formatBytes(selectedModel.size)}
+                    </Button>
+                  )}
+                </div>
+                {needsSetup && !installingWhisper && (
+                  <Button className="mt-3 w-full" variant="primary" size="sm" onClick={onInstallWhisper}>
+                    Set up transcription
+                  </Button>
+                )}
+              </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <SectionLabel>Spoken language</SectionLabel>
+                    <p className="mt-1 text-[11px] text-ink-400">English-only models ignore this setting.</p>
+                  </div>
+                </div>
+                <div className="relative mt-2">
+                  <select
+                    value={settings.language}
+                    onChange={(event) => onChange({ language: event.target.value })}
+                    disabled={selectedModel?.englishOnly}
+                    className="h-9 w-full appearance-none rounded-md border border-ink-650 bg-ink-850 px-3 pr-8 text-[11.5px] text-ink-100 transition-colors duration-150 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {SUPPORTED_LANGUAGES.map((language) => (
+                      <option key={language.id} value={language.id}>
+                        {language.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
+                </div>
+
+                <div className="mt-4 flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[12px] font-medium tracking-[-0.003em] text-ink-100">Speaker separation</p>
+                    <p className="mt-1 text-[11.5px] leading-[1.65] text-ink-400">
+                      Uses stereo channels when a recording has them. Single-channel audio is labelled “Speaker
+                      unknown” instead of guessing.
+                    </p>
+                  </div>
+                  <Toggle
+                    label="Speaker separation"
+                    checked={settings.speakerDiarization}
+                    onChange={(next) => onChange({ speakerDiarization: next })}
+                  />
+                </div>
+              </section>
+            </div>
+          )}
+
+          {tab === 'ai' && (
+            <div className="space-y-5">
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <SparklesIcon className="h-4 w-4 text-accent-400" />
+                    <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">OpenCode runtime</p>
+                  </div>
+                  {installingOpenCode ? (
+                    <Badge tone="accent">
+                      <LoaderIcon className="h-3 w-3 animate-spin" /> Installing
+                    </Badge>
+                  ) : opencode?.state === 'present' ? (
+                    <Badge tone="success">
+                      <CheckIcon className="h-3 w-3" /> v{opencode.version}
+                    </Badge>
+                  ) : (
+                    <Badge tone="warning">
+                      <AlertIcon className="h-3 w-3" /> Not installed
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
+                  The official OpenCode CLI is kept inside the app-managed runtime folder. It never touches your global
+                  PATH or system installation.
+                </p>
+                {installingOpenCode && opencodeInstallMessage && (
+                  <p className="mt-2 text-[10.5px] leading-[1.6] text-accent-400">{opencodeInstallMessage}</p>
+                )}
+                {opencode?.state !== 'present' && !installingOpenCode && (
+                  <Button className="mt-3" size="sm" variant="primary" onClick={onInstallOpenCode}>
+                    Set up OpenCode (≈ 135 MB)
+                  </Button>
+                )}
+                {opencode?.path && (
+                  <p className="mt-2 truncate font-mono text-[10px] text-ink-500" title={opencode.path}>
+                    {opencode.path}
+                  </p>
+                )}
+              </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">AI provider</p>
+                  {checkingProvider ? (
+                    <Badge tone="accent">
+                      <LoaderIcon className="h-3 w-3 animate-spin" /> Checking
+                    </Badge>
+                  ) : opencode?.configured ? (
+                    <Badge tone="success">
+                      <CheckIcon className="h-3 w-3" /> Configured
+                    </Badge>
+                  ) : (
+                    <Badge tone="warning">
+                      <AlertIcon className="h-3 w-3" /> Not configured
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
+                  {opencode?.configured
+                    ? opencode.message
+                    : 'OpenCode needs at least one AI provider (Google, OpenRouter, OpenAI, Anthropic, …) before it can write summaries.'}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant={opencode?.configured ? 'secondary' : 'primary'}
+                    onClick={onConfigureProvider}
+                    disabled={opencode?.state !== 'present' || installingOpenCode}
+                  >
+                    Configure provider
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={onRecheckProvider}
+                    disabled={checkingProvider || opencode?.state !== 'present'}
+                  >
+                    Recheck
+                  </Button>
+                </div>
+                <p className="mt-2.5 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-ink-500">
+                  <InfoIcon className="mt-0.5 h-3 w-3 shrink-0" />
+                  This opens a console window running <code className="text-ink-300">opencode auth login</code>. Sign in
+                  once; credentials are stored by OpenCode, not by Meeting Summarizer.
+                </p>
+              </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <SectionLabel>Preferred model (optional)</SectionLabel>
+                <input
+                  value={settings.opencodeModel}
+                  onChange={(event) => onChange({ opencodeModel: event.target.value })}
+                  placeholder="provider/model — leave empty for OpenCode default"
+                  spellCheck={false}
+                  className="mt-1.5 h-9 w-full rounded-md border border-ink-650 bg-ink-850 px-3 font-mono text-[10.5px] text-ink-100 transition-colors duration-150 placeholder:font-sans placeholder:text-ink-500 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
+                />
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-ink-500">
+                  Examples: <span className="text-ink-300">google/gemini-3-flash</span>,{' '}
+                  <span className="text-ink-300">openrouter/anthropic/claude-sonnet-4</span>. Run{' '}
+                  <span className="text-ink-300">opencode models</span> to list what your provider offers.
+                </p>
+              </section>
+            </div>
+          )}
+
+          {tab === 'storage' && (
+            <div className="space-y-5">
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <SectionLabel>Application data folder</SectionLabel>
+                <p className="mt-1.5 break-all font-mono text-[10.5px] leading-relaxed text-ink-300">
+                  {storage?.baseDir ?? '…'}
+                </p>
+                <p className="mt-2 text-[11.5px] leading-[1.65] text-ink-400">
+                  Runtime files, models and temporary audio live here. Your original recordings are never moved or
+                  deleted.
+                </p>
+              </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <SectionLabel>Temporary audio</SectionLabel>
+                    <p className="mt-1 font-mono text-[15px] font-medium tabular-nums tracking-[-0.01em] text-ink-100">
+                      {formatBytes(storage?.tempBytes ?? 0)}
+                    </p>
+                  </div>
+                  <div>
+                    <SectionLabel>Whisper models</SectionLabel>
+                    <p className="mt-1 font-mono text-[15px] font-medium tabular-nums tracking-[-0.01em] text-ink-100">
+                      {formatBytes(storage?.modelsBytes ?? 0)}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  className="mt-3"
+                  size="sm"
+                  variant="secondary"
+                  loading={cleaning}
+                  onClick={onCleanup}
+                  disabled={(storage?.tempBytes ?? 0) === 0}
+                >
+                  Clean temporary files
+                </Button>
+                <p className="mt-2 text-[10.5px] leading-[1.6] text-ink-500">
+                  Temporary audio is also removed automatically after every transcription.
+                </p>
+              </section>
+            </div>
+          )}
+
+          {tab === 'about' && (
+            <div className="space-y-4 text-[11.5px] leading-[1.7] text-ink-400">
+              <div className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">Meetsum v{appVersion}</p>
+                <p className="mt-2">
+                  A portable meeting transcription and summarisation tool. Audio is extracted with FFmpeg, transcribed
+                  by whisper.cpp and summarised by the OpenCode CLI — all orchestrated locally by this app.
+                </p>
+              </div>
+              <div className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">Privacy</p>
+                <ul className="mt-2 list-disc space-y-1 pl-4">
+                  <li>Recordings never leave your computer unless you export them.</li>
+                  <li>Speech-to-text runs fully offline after the model download.</li>
+                  <li>
+                    Only the transcript text is sent to your configured AI provider through OpenCode when you generate
+                    a summary.
+                  </li>
+                  <li>No accounts, no cloud sync, no telemetry.</li>
+                </ul>
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    </div>
+  )
+}

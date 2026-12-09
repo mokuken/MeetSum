@@ -1,0 +1,26 @@
+appId: com.meetsum.app
+productName: Meetsum
+directories:
+  buildResources: buildResources
+  output: release
+files:
+  - "!**/.vscode/*"
+  - "!**/.git/*"
+  - "!**/node_modules/.cache/*"
+extraResources:
+  - from: buildResources/ffmpeg
+    to: ffmpeg
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  artifactName: "Meetsum-${version}-portable.${ext}"
+  signAndEditExecutable: false
+asar: true
+asarUnpack:
+  - resources/**
+  - "**/*.node"
+portable:
+  artifactName: "Meetsum-${version}-portable.exe"
+afterPack: null
