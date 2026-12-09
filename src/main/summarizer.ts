@@ -141,7 +141,7 @@ export class Summarizer {
       args.push('--model', settings.opencodeModel.trim())
     }
     args.push(
-      `Summarise the meeting transcript attached at ${transcriptPath}. Follow the instructions in ${instructionsPath} exactly. Output only the Markdown summary.`
+      `Summarise the meeting transcript attached at ${transcriptPath}. Follow the instructions in ${instructionsPath} exactly. Output only the Markdown summary. Start your response with the first "## " section heading and include no preamble or commentary.`
     )
 
     let parsed = ''
@@ -268,11 +268,49 @@ function classifyOpenCodeFailure(raw: string): UserFacingError {
   return Errors.opencodeFailed(text.slice(-2000) || 'OpenCode exited with an unknown error.')
 }
 
-/** Keeps Markdown but strips ANSI codes and stray CLI decorations. */
+/** Keeps Markdown but strips ANSI codes, stray CLI decorations, and model preamble. */
 function sanitiseSummary(text: string): string {
-  return text
+  let cleaned = text
     .replace(/\u001b\[[0-9;]*m/g, '')
     .replace(/^\s*```(?:markdown|md)?\s*\n/i, '')
     .replace(/\n```\s*$/, '')
     .trim()
+
+  // Some models ignore "no preamble" and emit chatter before the first heading.
+  // The summary is defined to start with a markdown section heading.
+  if (!/^#{1,3}\s+/.test(cleaned)) {
+    // Find the first heading that looks like the real summary start.
+    // Handles both a preamble on its own line(s) and a preamble fused directly
+    // before a heading (e.g. "...exactly.## Meeting Overview").
+    const headingRe = /#{1,3}\s+[^\s#]/g
+    let match: RegExpExecArray | null
+    while ((match = headingRe.exec(cleaned)) !== null) {
+      if (match.index <= 0) continue
+      const prev = cleaned[match.index - 1]
+      const atLineStart = prev === '\n' || prev === '\r'
+      const afterBoundary = /[.!?؟。:)\]"'\s\u2014\u2013-]/.test(prev)
+      if (!atLineStart && !afterBoundary) continue
+
+      const before = cleaned.slice(0, match.index)
+      // Avoid cutting into real content that already contains list/table structure.
+      if (/^[-*]\s+/m.test(before) || /^\|/m.test(before)) continue
+
+      cleaned = cleaned.slice(match.index).trimStart()
+      break
+    }
+  }
+
+  // Final guard: if a known summary heading exists later, drop anything before it.
+  // This catches odd cases (e.g. no space after hashes) without being greedy.
+  if (!/^(?:#{1,3}\s+)?(Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)/i.test(cleaned)) {
+    const known = cleaned.match(
+      /(^|\n)(#{1,3}\s*(?:Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)\b)/im
+    )
+    if (known && known.index !== undefined) {
+      const idx = known.index + (known[1] ? known[1].length : 0)
+      if (idx > 0) cleaned = cleaned.slice(idx).trimStart()
+    }
+  }
+
+  return cleaned
 }
