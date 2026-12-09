@@ -181,7 +181,8 @@
 /* Rendered Markdown summaries — set like a printed meeting record.    */
 /* ------------------------------------------------------------------ */
 .markdown {
-  max-width: 68ch;
+  max-width: 100%;
+  min-width: 0;
   color: var(--color-ink-200);
   font-family: var(--font-serif);
   font-size: 0.9375rem;
@@ -297,13 +298,29 @@
   font-size: 0.75rem;
   line-height: 1.5;
   letter-spacing: 0;
+  table-layout: fixed;
 }
 .markdown th,
 .markdown td {
   border: 1px solid color-mix(in oklab, var(--color-ink-600) 55%, transparent);
-  padding: 0.45rem 0.6rem;
+  padding: 0.5rem 0.7rem;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+}
+.markdown th:nth-child(1),
+.markdown td:nth-child(1) {
+  width: 56%;
+}
+.markdown th:nth-child(2),
+.markdown td:nth-child(2) {
+  width: 22%;
+}
+.markdown th:nth-child(3),
+.markdown td:nth-child(3) {
+  width: 22%;
 }
 .markdown th {
   background: var(--color-ink-850);
