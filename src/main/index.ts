@@ -1,6 +1,5 @@
-import { app, BrowserWindow, dialog, protocol, net, Menu, shell } from 'electron'
-import { join, normalize } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { app, BrowserWindow, dialog, protocol, Menu, shell } from 'electron'
+import { join } from 'node:path'
 import { AppPaths } from './paths'
 import { SettingsStore } from './settings'
 import { WhisperEngine } from './whisper'
@@ -11,6 +10,7 @@ import { SessionStore } from './session-store'
 import { registerIpc } from './ipc'
 import { killAllProcesses } from './process'
 import { toAppError } from './errors'
+import { handleMediaRequest } from './media'
 
 /**
  * Data lives under %LOCALAPPDATA%/MeetingSummarizer so the portable exe behaves
@@ -53,24 +53,7 @@ if (!singleInstance) {
   app.whenReady().then(() => {
     paths.ensure()
 
-    protocol.handle('meetsum-media', (request) => {
-      try {
-        const url = new URL(request.url)
-        const raw = decodeURIComponent(url.pathname)
-        // `meetsum-media:///C:/path/to/video.mp4`
-        const filePath = normalize(raw.replace(/^\/+/, ''))
-        if (!/\.(mp4|mkv|mov|webm|avi|m4v|mpeg|mpg|wmv|flv|ts)$/i.test(filePath)) {
-          return new Response('Unsupported media type', { status: 403 })
-        }
-        return net.fetch(pathToFileURL(filePath).toString(), {
-          headers: request.headers,
-          method: request.method,
-          bypassCustomProtocolHandlers: true
-        })
-      } catch (error) {
-        return new Response(`Bad media request: ${String(error)}`, { status: 400 })
-      }
-    })
+    protocol.handle('meetsum-media', (request) => handleMediaRequest(request))
 
     registerIpc(
       { paths, settings, whisper, opencode, transcription, summarizer, session },

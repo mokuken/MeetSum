@@ -206,7 +206,13 @@ export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function Vide
                 setPlaying(false)
                 onPlaybackChange?.(false)
               }}
-              onError={() => setLoadError(true)}
+              onError={() => {
+                const error = videoRef.current?.error
+                if (import.meta.env.DEV && error) {
+                  console.warn(`Media error ${error.code}: ${error.message} (${mediaUrl})`)
+                }
+                setLoadError(true)
+              }}
               onClick={togglePlay}
             />
           )}
