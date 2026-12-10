@@ -99,13 +99,12 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
   if (!open) return null
 
   const selectedModel = WHISPER_MODELS.find((model) => model.id === settings.modelId)
-  const modelReady = whisper?.model === 'present' && whisper.modelId === settings.modelId
-  const engineReady = whisper?.engine === 'present' && whisper.device === settings.transcriptionDevice
-  const needsSetup = !engineReady || !modelReady
+  const statusReady = Boolean(whisper && whisper.device === settings.transcriptionDevice && whisper.modelId === settings.modelId)
+  const statusLoading = !statusReady && !installingWhisper
+  const modelReady = statusReady && whisper?.model === 'present'
+  const engineReady = statusReady && whisper?.engine === 'present'
+  const needsSetup = statusReady && (!engineReady || !modelReady)
   const device = settings.transcriptionDevice
-  const engineLabel = device === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
-  const engineActionLabel = 'Set up engine (bundled)'
-
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-ink-950/70 backdrop-blur-[2px]" onClick={onClose} />
@@ -164,19 +163,6 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                     <WaveIcon className="h-4 w-4 text-accent-400" />
                     <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">Whisper engine</p>
                   </div>
-                  {installingWhisper ? (
-                    <Badge tone="accent">
-                      <LoaderIcon className="h-3 w-3 animate-spin" /> Installing
-                    </Badge>
-                  ) : engineReady ? (
-                    <Badge tone="success">
-                      <CheckIcon className="h-3 w-3" /> {engineLabel} ready
-                    </Badge>
-                  ) : (
-                    <Badge tone="warning">
-                      <AlertIcon className="h-3 w-3" /> {engineLabel} not installed
-                    </Badge>
-                  )}
                 </div>
                 <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
                   CPU and GPU (Vulkan) engines are bundled with the app and installed locally automatically on first launch (or on demand from Settings). GPU mode uses Vulkan and requires a compatible GPU/driver.
@@ -252,9 +238,9 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                     )}
                   </div>
                 )}
-                {!engineReady && !installingWhisper && (
+                {statusReady && !engineReady && !installingWhisper && (
                   <Button className="mt-3" size="sm" variant="primary" onClick={onInstallWhisper}>
-                    {engineActionLabel}
+                    Set up engine (bundled)
                   </Button>
                 )}
               </section>
@@ -280,7 +266,11 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">{selectedModel.description}</p>
                 )}
                 <div className="mt-2 flex items-center gap-2">
-                  {modelReady ? (
+                  {statusLoading ? (
+                    <Badge tone="neutral">
+                      <LoaderIcon className="h-3 w-3 animate-spin" /> Checking
+                    </Badge>
+                  ) : modelReady ? (
                     <Badge tone="success">
                       <CheckIcon className="h-3 w-3" /> Model ready
                     </Badge>
@@ -289,13 +279,13 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                       <AlertIcon className="h-3 w-3" /> Model not downloaded
                     </Badge>
                   )}
-                  {selectedModel && !modelReady && !installingWhisper && (
+                  {statusReady && selectedModel && !modelReady && !installingWhisper && (
                     <Button size="sm" variant="secondary" onClick={onInstallWhisper}>
                       Download {formatBytes(selectedModel.size)}
                     </Button>
                   )}
                 </div>
-                {needsSetup && !installingWhisper && (
+                {statusReady && needsSetup && !installingWhisper && (
                   <Button className="mt-3 w-full" variant="primary" size="sm" onClick={onInstallWhisper}>
                     Set up transcription
                   </Button>
