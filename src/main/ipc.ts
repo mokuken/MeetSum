@@ -144,6 +144,8 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     return whisper.status(current.modelId, current.transcriptionDevice)
   })
 
+  ipcMain.handle(IPC.whisperDevices, () => guarded(() => whisper.listVulkanDevices()))
+
   ipcMain.handle(IPC.whisperInstall, () =>
     guarded(async () => {
       const current = await settings.load()
@@ -192,7 +194,7 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
       if (runtime.engine !== 'present' || runtime.model !== 'present') {
         const engineHint =
           runtime.engine !== 'present'
-            ? `Open Settings to download the ${engine.label} engine${current.transcriptionDevice === 'gpu' ? ' (NVIDIA CUDA)' : ''}.`
+            ? `Open Settings to download the ${engine.label} engine${current.transcriptionDevice === 'gpu' ? ' (Vulkan)' : ''}.`
             : `Open Settings to download the ${model.label} model (about ${(model.size / (1024 * 1024)).toFixed(0)} MB).`
         throw new UserFacingError(
           'TRANSCRIPTION_SETUP_REQUIRED',

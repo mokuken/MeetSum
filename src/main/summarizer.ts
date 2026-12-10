@@ -18,7 +18,7 @@ function buildInstructions(summaryLanguage: string): string {
     : ''
 
   const languageRule = explicitLanguage
-    ? `7. Write the entire summary — including section headings, table headers and labels — in ${explicitLanguage}, even if the meeting transcript is in a different language. Translate the content faithfully; keep people's names, organisation names, product names, numbers and technical terms accurate.`
+    ? `7. Write the entire summary - including section headings, table headers and labels - in ${explicitLanguage}, even if the meeting transcript is in a different language. Translate the content faithfully; keep people's names, organisation names, product names, numbers and technical terms accurate.`
     : '7. Write the summary in the same language as the meeting transcript.'
 
   return `# Meeting summarisation instructions
@@ -41,7 +41,7 @@ A bullet list of people who appear in the transcript. Include a role only when t
 Grouped bullets of the important topics. Include enough detail (numbers, names, product names, technical terms) to be useful without repeating small talk.
 
 ## Decisions Made
-Bullets of confirmed decisions only. Use "Decision: …" phrasing and mention who confirmed it when known. If no decisions were made, write "No confirmed decisions were recorded."
+Bullets of confirmed decisions only. Use "Decision: ..." phrasing and mention who confirmed it when known. If no decisions were made, write "No confirmed decisions were recorded."
 
 ## Action Items
 A Markdown table with columns: Task | Owner | Deadline. Use "Not specified" when the transcript does not say. If there are no action items, write "No action items were recorded."
@@ -99,7 +99,7 @@ export class Summarizer {
     onProgress: (progress: SummarizeProgress) => void,
     signal: AbortSignal
   ): Promise<Summary> {
-    onProgress({ stage: 'checking-runtime', message: 'Preparing the AI engine…' })
+    onProgress({ stage: 'checking-runtime', message: 'Preparing the AI engine...' })
 
     await this.runtime.ensureInstalled((event) => {
       const percent = event.detail?.percent
@@ -128,7 +128,7 @@ export class Summarizer {
     await writeFile(instructionsPath, buildInstructions(settings.summaryLanguage), 'utf8')
     await writeFile(transcriptPath, transcriptBody, 'utf8')
 
-    onProgress({ stage: 'summarizing', message: 'OpenCode is reading the transcript…' })
+    onProgress({ stage: 'summarizing', message: 'OpenCode is reading the transcript...' })
 
     const args = [
       'run',
@@ -189,7 +189,7 @@ export class Summarizer {
           lastEmit = now
           onProgress({
             stage: 'summarizing',
-            message: 'OpenCode is writing the summary…',
+            message: 'OpenCode is writing the summary...',
             partial: parsed
           })
         }
@@ -246,7 +246,7 @@ function classifyOpenCodeFailure(raw: string): UserFacingError {
       'OpenCode could not authenticate with the AI provider.',
       {
         detail: text.slice(-1500),
-        hint: 'Open Settings → OpenCode and click “Configure provider” to sign in again.'
+        hint: 'Open Settings -> OpenCode and click "Configure provider" to sign in again.'
       }
     )
   }
@@ -259,7 +259,7 @@ function classifyOpenCodeFailure(raw: string): UserFacingError {
   if (/model.*not found|unknown model|invalid model|no such model/.test(lower)) {
     return new UserFacingError('OPENCODE_MODEL_UNKNOWN', 'The selected AI model is not available.', {
       detail: text.slice(-1500),
-      hint: 'Clear or change the model in Settings → OpenCode.'
+      hint: 'Clear or change the model in Settings -> OpenCode.'
     })
   }
   if (/network|econnrefused|enotfound|fetch failed|timed out|socket/.test(lower)) {
@@ -288,7 +288,7 @@ function sanitiseSummary(text: string): string {
       if (match.index <= 0) continue
       const prev = cleaned[match.index - 1]
       const atLineStart = prev === '\n' || prev === '\r'
-      const afterBoundary = /[.!?؟。:)\]"'\s\u2014\u2013-]/.test(prev)
+      const afterBoundary = /[.!?:)\]"'\s\u2014\u2013-]/.test(prev)
       if (!atLineStart && !afterBoundary) continue
 
       const before = cleaned.slice(0, match.index)
@@ -302,9 +302,9 @@ function sanitiseSummary(text: string): string {
 
   // Final guard: if a known summary heading exists later, drop anything before it.
   // This catches odd cases (e.g. no space after hashes) without being greedy.
-  if (!/^(?:#{1,3}\s+)?(Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)/i.test(cleaned)) {
+  if (!/^(?:#{1,3}\\s+)?(Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)/i.test(cleaned)) {
     const known = cleaned.match(
-      /(^|\n)(#{1,3}\s*(?:Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)\b)/im
+      /(^|\\n)(#{1,3}\\s*(?:Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)\\b)/im
     )
     if (known && known.index !== undefined) {
       const idx = known.index + (known[1] ? known[1].length : 0)

@@ -7,6 +7,7 @@ import {
   type OpenCodeRuntimeStatus,
   type RuntimeInstallProgress,
   type TranscriptionDevice,
+  type VulkanDeviceInfo,
   type WhisperRuntimeStatus
 } from '@shared/types'
 import {
@@ -34,6 +35,7 @@ interface SettingsDrawerProps {
   settings: AppSettings
   onChange(patch: Partial<AppSettings>): void
   whisper: WhisperRuntimeStatus | null
+  vulkanDevices: VulkanDeviceInfo[]
   opencode: OpenCodeRuntimeStatus | null
   storage: StorageInfo | null
   installingWhisper: boolean
@@ -61,6 +63,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     settings,
     onChange,
     whisper,
+    vulkanDevices,
     opencode,
     storage,
     installingWhisper,
@@ -94,8 +97,8 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
   const engineReady = whisper?.engine === 'present' && whisper.device === settings.transcriptionDevice
   const needsSetup = !engineReady || !modelReady
   const device = settings.transcriptionDevice
-  const engineLabel = device === 'gpu' ? 'GPU (NVIDIA CUDA)' : 'CPU'
-  const engineDownloadLabel = device === 'gpu' ? 'Download GPU engine (≈ 702 MB)' : 'Download CPU engine (≈ 9 MB)'
+  const engineLabel = device === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
+  const engineDownloadLabel = device === 'gpu' ? 'Download GPU engine (~17 MB)' : 'Download CPU engine (~9 MB)'
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -170,8 +173,8 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   )}
                 </div>
                 <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
-                  whisper.cpp runs offline. The selected engine is downloaded into the app-managed runtime folder. GPU mode uses NVIDIA CUDA and
-                  requires a compatible NVIDIA GPU/driver.
+                  whisper.cpp runs offline. The selected engine is downloaded into the app-managed runtime folder. GPU mode uses Vulkan and
+                  requires a compatible GPU/driver.
                 </p>
 
                 <div className="mt-3">
@@ -183,16 +186,51 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                       className="h-9 w-full appearance-none rounded-md border border-ink-650 bg-ink-850 px-3 pr-8 text-[11.5px] text-ink-100 transition-colors duration-150 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
                     >
                       <option value="cpu">CPU (recommended)</option>
-                      <option value="gpu">GPU (NVIDIA CUDA)</option>
+                      <option value="gpu">GPU (Vulkan)</option>
                     </select>
                     <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
                   </div>
                   <p className="mt-1.5 text-[10.5px] leading-[1.6] text-ink-500">
                     {device === 'gpu'
-                      ? 'GPU can be faster on supported NVIDIA systems, but the download is large and compatibility depends on your GPU/driver.'
+                      ? 'GPU can be faster on supported systems, but compatibility depends on your GPU and Vulkan drivers.'
                       : 'CPU works on most systems and is the safest default.'}
                   </p>
                 </div>
+
+                {device === 'gpu' && (
+                  <div className="mt-3">
+                    <SectionLabel>Vulkan GPU</SectionLabel>
+                    <div className="relative mt-1.5">
+                      <select
+                        value={settings.vulkanDevice}
+                        onChange={(event) => onChange({ vulkanDevice: event.target.value })}
+                        className="h-9 w-full appearance-none rounded-md border border-ink-650 bg-ink-850 px-3 pr-8 text-[11.5px] text-ink-100 transition-colors duration-150 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
+                      >
+                        <option value="auto">Auto (default)</option>
+                        {vulkanDevices.length > 0 ? (
+                          vulkanDevices.map((d) => (
+                            <option key={d.index} value={String(d.index)}>
+                              {d.name}
+                            </option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="0">GPU 0</option>
+                            <option value="1">GPU 1</option>
+                            <option value="2">GPU 2</option>
+                            <option value="3">GPU 3</option>
+                          </>
+                        )}
+                      </select>
+                      <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
+                    </div>
+                    <p className="mt-1.5 text-[10.5px] leading-[1.6] text-ink-500">
+                      {vulkanDevices.length > 0
+                        ? 'Detected Vulkan GPUs are listed by name. If Auto picks the wrong GPU, choose the one you want.'
+                        : 'GPU names appear after the GPU engine is installed. On multi-GPU laptops, try a different GPU if Auto fails.'}
+                    </p>
+                  </div>
+                )}
 
                 {installingWhisper && whisperInstallMessage && (
                   <div className="mt-2 space-y-1.5">
@@ -286,8 +324,8 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   <div>
                     <p className="text-[12px] font-medium tracking-[-0.003em] text-ink-100">Speaker separation</p>
                     <p className="mt-1 text-[11.5px] leading-[1.65] text-ink-400">
-                      Uses stereo channels when a recording has them. Single-channel audio is labelled “Speaker
-                      unknown” instead of guessing.
+                      Uses stereo channels when a recording has them. Single-channel audio is labelled "Speaker
+                      unknown" instead of guessing.
                     </p>
                   </div>
                   <Toggle
@@ -343,7 +381,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 )}
                 {opencode?.state !== 'present' && !installingOpenCode && (
                   <Button className="mt-3" size="sm" variant="primary" onClick={onInstallOpenCode}>
-                    Set up OpenCode (≈ 135 MB)
+                    Set up OpenCode (~135 MB)
                   </Button>
                 )}
                 {opencode?.path && (
@@ -373,7 +411,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
                   {opencode?.configured
                     ? opencode.message
-                    : 'OpenCode needs at least one AI provider (Google, OpenRouter, OpenAI, Anthropic, …) before it can write summaries.'}
+                    : 'OpenCode needs at least one AI provider (Google, OpenRouter, OpenAI, Anthropic, ...) before it can write summaries.'}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button
@@ -403,7 +441,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
               <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
                 <SectionLabel>Summary language</SectionLabel>
                 <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
-                  Choose the language of the AI summary. It can differ from the transcript language — the summary is
+                  Choose the language of the AI summary. It can differ from the transcript language - the summary is
                   translated for you.
                 </p>
                 <div className="relative mt-2">
@@ -427,7 +465,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 <input
                   value={settings.opencodeModel}
                   onChange={(event) => onChange({ opencodeModel: event.target.value })}
-                  placeholder="provider/model — leave empty for OpenCode default"
+                  placeholder="provider/model - leave empty for OpenCode default"
                   spellCheck={false}
                   className="mt-1.5 h-9 w-full rounded-md border border-ink-650 bg-ink-850 px-3 font-mono text-[10.5px] text-ink-100 transition-colors duration-150 placeholder:font-sans placeholder:text-ink-500 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
                 />
@@ -445,7 +483,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
               <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
                 <SectionLabel>Application data folder</SectionLabel>
                 <p className="mt-1.5 break-all font-mono text-[10.5px] leading-relaxed text-ink-300">
-                  {storage?.baseDir ?? '…'}
+                  {storage?.baseDir ?? '...'}
                 </p>
                 <p className="mt-2 text-[11.5px] leading-[1.65] text-ink-400">
                   Runtime files, models and temporary audio live here. Your original recordings are never moved or
@@ -491,7 +529,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">Meetsum v{appVersion}</p>
                 <p className="mt-2">
                   A portable meeting transcription and summarisation tool. Audio is extracted with FFmpeg, transcribed
-                  by whisper.cpp and summarised by the OpenCode CLI — all orchestrated locally by this app.
+                  by whisper.cpp and summarised by the OpenCode CLI - all orchestrated locally by this app.
                 </p>
               </div>
               <div className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">

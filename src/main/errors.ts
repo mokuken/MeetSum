@@ -58,7 +58,7 @@ export const Errors = {
   whisperUnavailable: (detail?: string) =>
     new UserFacingError('WHISPER_ENGINE_MISSING', 'The Whisper transcription engine is not installed yet.', {
       detail,
-      hint: 'Open Settings and click “Set up transcription” to download it (about 40 MB).'
+      hint: 'Open Settings and click "Set up transcription" to download it (about 40 MB).'
     }),
   modelDownloadFailed: (model: string, detail?: string) =>
     new UserFacingError('MODEL_DOWNLOAD_FAILED', `Could not download the ${model} transcription model.`, {
@@ -76,7 +76,7 @@ export const Errors = {
     }),
   opencodeMissing: () =>
     new UserFacingError('OPENCODE_MISSING', 'The portable OpenCode runtime is not installed yet.', {
-      hint: 'Open Settings and click “Set up OpenCode” to download it (about 135 MB).'
+      hint: 'Open Settings and click "Set up OpenCode" to download it (about 135 MB).'
     }),
   opencodeInitFailed: (detail?: string) =>
     new UserFacingError('OPENCODE_INIT_FAILED', 'OpenCode could not be initialized.', {
@@ -88,7 +88,7 @@ export const Errors = {
       'OPENCODE_NOT_CONFIGURED',
       'OpenCode has no AI provider configured.',
       {
-        hint: 'Open Settings → OpenCode and click “Configure provider” to sign in to an AI provider (for example Google or OpenRouter).'
+        hint: 'Open Settings -> OpenCode and click "Configure provider" to sign in to an AI provider (for example Google or OpenRouter).'
       }
     ),
   opencodeFailed: (detail?: string, hint?: string) =>

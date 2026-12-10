@@ -9,6 +9,7 @@ import type {
   TranscribeProgress,
   Transcript,
   VideoInfo,
+  VulkanDeviceInfo,
   WhisperRuntimeStatus
 } from '@shared/types'
 import { DEFAULT_SETTINGS, getWhisperModel } from '@shared/types'
@@ -68,7 +69,7 @@ function summaryPlainText(markdown: string): string {
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/\*(.*?)\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
-    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/^\s*[-*]\s+/gm, '- ')
     .replace(/^\s*\|(.+)\|\s*$/gm, (line) =>
       line
         .split('|')
@@ -89,6 +90,7 @@ export function useWorkflow() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [whisper, setWhisper] = useState<WhisperRuntimeStatus | null>(null)
+  const [vulkanDevices, setVulkanDevices] = useState<VulkanDeviceInfo[]>([])
   const [opencode, setOpencode] = useState<OpenCodeRuntimeStatus | null>(null)
   const [storage, setStorage] = useState<StorageInfo | null>(null)
   const [tab, setTab] = useState<Tab>('transcript')
@@ -128,6 +130,16 @@ export function useWorkflow() {
     const status = await api.getWhisperStatus()
     setWhisper(status)
     return status
+  }, [api])
+
+  const refreshVulkanDevices = useCallback(async () => {
+    const result = await api.listVulkanDevices()
+    if (result.ok) {
+      setVulkanDevices(result.value)
+      return result.value
+    }
+    setVulkanDevices([])
+    return []
   }, [api])
 
   const refreshOpenCode = useCallback(async () => {
@@ -202,12 +214,17 @@ export function useWorkflow() {
         }
         if (snapshot.notes?.length) setNotes(snapshot.notes)
       }
+      if (loadedSettings.transcriptionDevice === 'gpu' && status.engine === 'present') {
+        void refreshVulkanDevices()
+      } else {
+        setVulkanDevices([])
+      }
       void refreshStorage()
     })()
     return () => {
       cancelled = true
     }
-  }, [api, refreshStorage])
+  }, [api, refreshStorage, refreshVulkanDevices])
 
   // Recheck the provider when the user returns from the auth console.
   useEffect(() => {
@@ -277,7 +294,7 @@ export function useWorkflow() {
     const selected = getWhisperModel(settings.modelId)
     if (status.engine !== 'present' || status.model !== 'present') {
       setSettingsOpen(true)
-      const deviceLabel = settings.transcriptionDevice === 'gpu' ? 'GPU (NVIDIA CUDA)' : 'CPU'
+      const deviceLabel = settings.transcriptionDevice === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
       setNotice(
         `Download the ${selected.label} model (${formatBytes(selected.size)}) and the ${deviceLabel} Whisper engine to start transcribing.`
       )
@@ -298,7 +315,7 @@ export function useWorkflow() {
     setError(null)
     setTranscribing(true)
     setTab('transcript')
-    setTranscribeProgress({ stage: 'preparing', percent: 0, message: 'Preparing recording…' })
+    setTranscribeProgress({ stage: 'preparing', percent: 0, message: 'Preparing recording...' })
 
     const result = await api.transcribe(current.path, current.durationMs)
     if (!result.ok) {
@@ -354,7 +371,7 @@ export function useWorkflow() {
     setError(null)
     setSummarizing(true)
     setTab('summary')
-    setSummarizeProgress({ stage: 'preparing', message: 'Preparing prompt…' })
+    setSummarizeProgress({ stage: 'preparing', message: 'Preparing prompt...' })
 
     const result = await api.summarize(transcript)
     if (!result.ok) {
@@ -448,11 +465,16 @@ export function useWorkflow() {
       }
       // If device changed, status was refreshed from main for that device; keep UX clear.
       if (patch.transcriptionDevice && status.engine !== 'present') {
-        const deviceLabel = next.transcriptionDevice === 'gpu' ? 'GPU (NVIDIA CUDA)' : 'CPU'
+        const deviceLabel = next.transcriptionDevice === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
         setNotice(`Switch to ${deviceLabel} selected. Download the ${deviceLabel} engine to use it.`)
       }
+      if (next.transcriptionDevice === 'gpu' && status.engine === 'present') {
+        void refreshVulkanDevices()
+      } else if (next.transcriptionDevice !== 'gpu') {
+        setVulkanDevices([])
+      }
     },
-    [api, settings, refreshWhisper]
+    [api, settings, refreshWhisper, refreshVulkanDevices]
   )
 
   const installWhisper = useCallback(async () => {
@@ -469,9 +491,12 @@ export function useWorkflow() {
       return
     }
     setWhisper(result.value)
+    if (settings.transcriptionDevice === 'gpu') {
+      void refreshVulkanDevices()
+    }
     pushToast('Transcription engine ready', 'success')
     void refreshStorage()
-  }, [api, pushToast, refreshStorage])
+  }, [api, pushToast, refreshStorage, refreshVulkanDevices, settings.transcriptionDevice])
 
   const installOpenCode = useCallback(async () => {
     setInstallingOpenCode(true)
@@ -490,7 +515,7 @@ export function useWorkflow() {
     setOpencode(opencodeStatus)
     pushToast(`OpenCode ${opencodeStatus.version ?? ''} installed`, 'success')
     if (!opencodeStatus.configured) {
-      setNotice('OpenCode is installed. Next, click “Configure provider” to connect an AI account.')
+      setNotice('OpenCode is installed. Next, click "Configure provider" to connect an AI account.')
     }
   }, [api, pushToast])
 
@@ -543,6 +568,7 @@ export function useWorkflow() {
     summary,
     settings,
     whisper,
+    vulkanDevices,
     opencode,
     storage,
     tab,

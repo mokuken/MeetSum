@@ -14,7 +14,7 @@ import { handleMediaRequest } from './media'
 
 /**
  * Data lives under %LOCALAPPDATA%/MeetingSummarizer so the portable exe behaves
- * consistently no matter where it is run from (USB drive, Downloads, …).
+ * consistently no matter where it is run from (USB drive, Downloads, ...).
  */
 const paths = new AppPaths()
 process.env.MEETSUM_DATA_DIR = paths.baseDir

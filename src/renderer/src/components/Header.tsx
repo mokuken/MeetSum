@@ -49,7 +49,7 @@ export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
               Local
             </span>
           </div>
-          <p className="mt-0.5 text-[10.5px] text-ink-500">Recordings → transcript → clear meeting summary</p>
+          <p className="mt-0.5 text-[10.5px] text-ink-500">Recordings {'->'} transcript {'->'} clear meeting summary</p>
         </div>
       </div>
 

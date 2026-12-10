@@ -143,8 +143,10 @@ export interface AppSettings {
   language: string
   /** Try stereo diarization when the recording has separate channels */
   speakerDiarization: boolean
-  /** CPU (default) or GPU-accelerated transcription (NVIDIA CUDA, when available). */
+  /** CPU (default) or GPU-accelerated transcription (Vulkan, when available). */
   transcriptionDevice: TranscriptionDevice
+  /** Vulkan device to use when transcriptionDevice is "gpu" ("auto" = let whisper.cpp decide). */
+  vulkanDevice: string
   /** Optional explicit OpenCode model ("provider/model"). Empty = OpenCode default */
   opencodeModel: string
   /** Language for the AI summary ("auto" = same language as the transcript). */
@@ -158,6 +160,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: 'en',
   speakerDiarization: true,
   transcriptionDevice: 'cpu',
+  vulkanDevice: 'auto',
   opencodeModel: '',
   summaryLanguage: 'auto',
   overwritePolicy: 'ask'
@@ -289,6 +292,12 @@ export interface RuntimeInstallProgress {
 
 export type EngineState = 'unknown' | 'missing' | 'present'
 
+export interface VulkanDeviceInfo {
+  index: number
+  name: string
+  label: string
+}
+
 export interface WhisperRuntimeStatus {
   engine: EngineState
   engineVersion?: string
@@ -408,6 +417,7 @@ export interface ElectronAPI {
   saveSettings(settings: AppSettings): Promise<AppSettings>
 
   getWhisperStatus(): Promise<WhisperRuntimeStatus>
+  listVulkanDevices(): Promise<Result<VulkanDeviceInfo[]>>
   installWhisper(): Promise<Result<WhisperRuntimeStatus>>
   getOpenCodeStatus(): Promise<OpenCodeRuntimeStatus>
   installOpenCode(): Promise<Result<OpenCodeRuntimeStatus>>
@@ -441,6 +451,7 @@ export const IPC = {
   getSettings: 'settings:get',
   saveSettings: 'settings:save',
   whisperStatus: 'whisper:status',
+  whisperDevices: 'whisper:devices',
   whisperInstall: 'whisper:install',
   opencodeStatus: 'opencode:status',
   opencodeInstall: 'opencode:install',

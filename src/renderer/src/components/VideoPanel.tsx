@@ -16,6 +16,7 @@ import { formatBytes, formatTime } from '../lib/format'
 export interface VideoHandle {
   seek(ms: number): void
   play(): void
+  toggle(): void
   currentTimeMs(): number
 }
 
@@ -27,11 +28,12 @@ interface VideoPanelProps {
   onTime(ms: number): void
   onDropPath?(path: string): void
   onPlaybackChange?(playing: boolean): void
+  onUserSeek?(ms: number): void
   disabled?: boolean
 }
 
 export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function VideoPanel(
-  { video, mediaUrl, onPick, onDuration, onTime, onDropPath, onPlaybackChange, disabled },
+  { video, mediaUrl, onPick, onDuration, onTime, onDropPath, onPlaybackChange, onUserSeek, disabled },
   ref
 ) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -52,6 +54,7 @@ export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function Vide
         if (!el) return
         el.currentTime = Math.max(0, ms / 1000)
         setCurrentMs(ms)
+        onTime(ms)
         if (el.paused) {
           void el.play().then(() => setPlaying(true)).catch(() => undefined)
         }
@@ -60,11 +63,21 @@ export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function Vide
         const el = videoRef.current
         if (el) void el.play().then(() => setPlaying(true)).catch(() => undefined)
       },
+      toggle() {
+        const el = videoRef.current
+        if (!el) return
+        if (el.paused) {
+          void el.play().then(() => setPlaying(true)).catch(() => undefined)
+        } else {
+          el.pause()
+          setPlaying(false)
+        }
+      },
       currentTimeMs() {
         return (videoRef.current?.currentTime ?? 0) * 1000
       }
     }),
-    []
+    [onTime]
   )
 
   useEffect(() => {
@@ -208,7 +221,8 @@ export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function Vide
               }}
               onError={() => {
                 const error = videoRef.current?.error
-                if (import.meta.env.DEV && error) {
+                const dev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV)
+                if (dev && error) {
                   console.warn(`Media error ${error.code}: ${error.message} (${mediaUrl})`)
                 }
                 setLoadError(true)
@@ -224,7 +238,7 @@ export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function Vide
               </div>
               <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">Preview not supported</h3>
               <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-400">
-                This file’s video codec cannot be played by the built-in player. You can still transcribe it, because
+                This file's video codec cannot be played by the built-in player. You can still transcribe it, because
                 the audio is decoded by FFmpeg.
               </p>
               <button
@@ -261,6 +275,7 @@ export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function Vide
               if (el) el.currentTime = ms / 1000
               setCurrentMs(ms)
               onTime(ms)
+              onUserSeek?.(ms)
             }}
             aria-label="Seek"
             className="h-1 w-full cursor-pointer appearance-none rounded-full outline-none [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-ink-950 [&::-webkit-slider-thumb]:bg-paper-50 [&::-webkit-slider-thumb]:shadow-[0_0_0_3px_rgba(214,164,92,0.16)]"

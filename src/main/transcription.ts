@@ -63,7 +63,7 @@ export class TranscriptionService {
     }
 
     try {
-      report('preparing', 2, 'Preparing recording…')
+      report('preparing', 2, 'Preparing recording...')
 
       await this.whisper.ensureEngine((event) => {
         report('downloading-engine', event.detail?.percent ?? -1, event.message, event.detail)
@@ -75,13 +75,13 @@ export class TranscriptionService {
 
       if (signal.aborted) throw Errors.cancelled('Transcription cancelled.')
 
-      report('extracting', 0, 'Extracting audio…')
+      report('extracting', 0, 'Extracting audio...')
       const audio = await extractAudio({
         videoPath: request.videoPath,
         outputPath: audioPath,
         durationMs: request.videoDurationMs,
         signal,
-        onProgress: (percent) => report('extracting', percent, 'Extracting audio…', undefined)
+        onProgress: (percent) => report('extracting', percent, 'Extracting audio...', undefined)
       })
 
       if (signal.aborted) throw Errors.cancelled('Transcription cancelled.')
@@ -94,7 +94,7 @@ export class TranscriptionService {
         notes.push('This recording has a single audio channel, so speakers could not be separated.')
       }
 
-      report('transcribing', 0, `Transcribing with ${model.label} (${engine.label})…`)
+      report('transcribing', 0, `Transcribing with ${model.label} (${engine.label})...`)
 
       let lastTranscribePercent = 0
 
@@ -110,16 +110,22 @@ export class TranscriptionService {
       ]
       if (useDiarization) args.push('-di')
 
+      const env = { ...process.env }
+      if (device === 'gpu' && request.settings.vulkanDevice && request.settings.vulkanDevice !== 'auto') {
+        env.GGML_VK_VISIBLE_DEVICES = request.settings.vulkanDevice
+      }
+
       const result = await runProcess(this.whisper.cliPath(device), args, {
         timeoutMs: 8 * 60 * 60 * 1000,
         signal,
+        env,
         onStderr: (chunk) => {
           const match = /progress\s*=\s*(\d+)%/.exec(chunk)
           if (match) {
             const percent = Number(match[1])
             if (percent !== lastTranscribePercent) {
               lastTranscribePercent = percent
-              report('transcribing', percent, `Transcribing with ${model.label}…`)
+              report('transcribing', percent, `Transcribing with ${model.label} (${engine.label})...`)
             }
           }
         }
@@ -127,29 +133,28 @@ export class TranscriptionService {
 
       if (result.cancelled) throw Errors.cancelled('Transcription cancelled.')
       if (result.code !== 0 && !/progress\s*=\s*100%/.test(result.stderr)) {
-        const combined = `${result.stderr}\n${result.stdout}`
+        const combined = `${result.stderr}\n${result.stdout}`.trim()
+        const detail = [`exit code: ${String(result.code)}`, combined].filter(Boolean).join('\n').slice(-2000)
         if (/failed to load model|model.*corrupt|invalid model/i.test(combined)) {
           await rm(this.whisper.modelPath(request.settings.modelId), { force: true }).catch(() => undefined)
           throw new UserFacingError('MODEL_CORRUPT', 'The transcription model file appears to be corrupted.', {
+            detail,
             hint: 'It has been removed. Try transcribing again to download a fresh copy.'
           })
         }
         if (/out of memory|failed to allocate|bad_alloc/i.test(combined)) {
-          throw Errors.insufficientResources(combined.slice(-1000))
+          throw Errors.insufficientResources(detail)
         }
-        if (
-          device === 'gpu' &&
-          /cuda|cublas|cudnn|gpu|no cuda|driver version|nvml|out of device memory|device-side assert/i.test(combined)
-        ) {
-          throw new UserFacingError('TRANSCRIPTION_GPU_FAILED', 'GPU transcription failed on this machine.', {
-            detail: combined.slice(-2000),
-            hint: 'Make sure an NVIDIA GPU with a compatible driver/CUDA runtime is available, or switch Transcription device to CPU in Settings.'
+        if (device === 'gpu') {
+          throw new UserFacingError('TRANSCRIPTION_GPU_FAILED', 'GPU (Vulkan) transcription failed on this machine.', {
+            detail,
+            hint: 'Make sure a Vulkan-capable GPU and up-to-date graphics drivers are installed. On laptops with multiple GPUs, open Settings and pick the Vulkan device (e.g. 1 for the NVIDIA GPU), or switch Transcription device to CPU.'
           })
         }
-        throw Errors.transcriptionFailed(combined.slice(-2000))
+        throw Errors.transcriptionFailed(detail)
       }
 
-      report('processing', 99, 'Processing transcript…')
+      report('processing', 99, 'Processing transcript...')
 
       const fileInfo = await stat(jsonPath).catch(() => null)
       if (!fileInfo || fileInfo.size === 0) {

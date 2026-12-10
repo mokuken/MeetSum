@@ -52,7 +52,7 @@ export class OpenCodeRuntime {
   async ensureInstalled(report: RuntimeReporter, signal?: AbortSignal): Promise<void> {
     if (this.isInstalled()) return
 
-    report({ message: 'Downloading the OpenCode runtime…' })
+    report({ message: 'Downloading the OpenCode runtime...' })
     const zipPath = join(this.paths.cacheDir, `opencode-${OPENCODE_RELEASE.version}.zip`)
 
     await downloadFile({
@@ -61,10 +61,10 @@ export class OpenCodeRuntime {
       sha256: OPENCODE_RELEASE.sha256,
       expectedSize: OPENCODE_RELEASE.size,
       signal,
-      onProgress: (detail) => report({ message: 'Downloading the OpenCode runtime…', detail })
+      onProgress: (detail) => report({ message: 'Downloading the OpenCode runtime...', detail })
     })
 
-    report({ message: 'Installing the OpenCode runtime…' })
+    report({ message: 'Installing the OpenCode runtime...' })
     const staging = join(this.paths.tempDir, `opencode-install-${Date.now()}`)
     try {
       await extractZip(zipPath, staging)

@@ -16,12 +16,17 @@ function sanitize(raw: unknown): AppSettings {
   const overwrite: OverwritePolicy =
     input.overwritePolicy === 'overwrite' || input.overwritePolicy === 'timestamp' ? input.overwritePolicy : 'ask'
   const transcriptionDevice: TranscriptionDevice = input.transcriptionDevice === 'gpu' ? 'gpu' : 'cpu'
+  const vulkanDevice =
+    typeof input.vulkanDevice === 'string' && /^(auto|\d+)$/.test(input.vulkanDevice.trim())
+      ? input.vulkanDevice.trim()
+      : DEFAULT_SETTINGS.vulkanDevice
   return {
     modelId: typeof input.modelId === 'string' && input.modelId ? input.modelId : DEFAULT_SETTINGS.modelId,
     language: typeof input.language === 'string' && LANGUAGES.has(input.language) ? input.language : DEFAULT_SETTINGS.language,
     speakerDiarization:
       typeof input.speakerDiarization === 'boolean' ? input.speakerDiarization : DEFAULT_SETTINGS.speakerDiarization,
     transcriptionDevice,
+    vulkanDevice,
     opencodeModel: typeof input.opencodeModel === 'string' ? input.opencodeModel.trim() : '',
     summaryLanguage:
       typeof input.summaryLanguage === 'string' && SUMMARY_LANGUAGE_IDS.has(input.summaryLanguage)

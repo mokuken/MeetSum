@@ -31,7 +31,7 @@ if (binaryPath && fs.existsSync(binaryPath)) {
   process.exit(0)
 }
 
-console.log('[postinstall] Electron binary missing — downloading it now…')
+console.log('[postinstall] Electron binary missing - downloading it now...')
 try {
   execFileSync(process.execPath, [path.join(electronDir, 'install.js')], {
     stdio: 'inherit',

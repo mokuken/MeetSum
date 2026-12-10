@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getWhisperModel, type TranscribeProgress } from '@shared/types'
 import { useWorkflow } from './hooks/useWorkflow'
 import { Header } from './components/Header'
@@ -22,6 +22,8 @@ export default function App() {
   const workflow = useWorkflow()
   const videoRef = useRef<VideoHandle | null>(null)
   const [currentMs, setCurrentMs] = useState(0)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [followToken, setFollowToken] = useState(0)
   const [copiedTranscript, setCopiedTranscript] = useState(false)
   const [copiedSummary, setCopiedSummary] = useState(false)
 
@@ -33,6 +35,7 @@ export default function App() {
     summary,
     settings,
     whisper,
+    vulkanDevices,
     opencode,
     storage,
     tab,
@@ -105,6 +108,30 @@ export default function App() {
     window.setTimeout(() => setCopiedSummary(false), 1800)
   }
 
+  useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      const el = target as HTMLElement | null
+      if (!el) return false
+      if (el.isContentEditable) return true
+      const tag = el.tagName?.toLowerCase()
+      return tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button'
+    }
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.code !== 'Space' && event.key !== ' ') return
+      if (event.repeat) return
+      if (isEditableTarget(event.target)) return
+      // Don't hijack space when a modal-like/settings interaction is focused.
+      if (settingsOpen) return
+      if (!videoRef.current) return
+      event.preventDefault()
+      videoRef.current.toggle()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [settingsOpen])
+
   return (
     <div className="flex h-full flex-col">
       <Header whisper={whisper} opencode={opencode} onOpenSettings={() => setSettingsOpen(true)} />
@@ -121,6 +148,14 @@ export default function App() {
               onPick={() => void pickVideo()}
               onDuration={onDuration}
               onTime={setCurrentMs}
+              onPlaybackChange={(playing) => {
+                setIsPlaying(playing)
+                if (playing) setFollowToken((n) => n + 1)
+              }}
+              onUserSeek={(ms) => {
+                setCurrentMs(ms)
+                setFollowToken((n) => n + 1)
+              }}
               onDropPath={(path) => void acceptDroppedVideo(path)}
               disabled={transcribing}
             />
@@ -135,7 +170,7 @@ export default function App() {
                   disabled={!video || running}
                   icon={!transcribing ? <WaveIcon className="h-4 w-4" /> : undefined}
                 >
-                  {transcribing ? 'Transcribing…' : transcript ? 'Re-transcribe' : 'Transcribe audio'}
+                  {transcribing ? 'Transcribing...' : transcript ? 'Re-transcribe' : 'Transcribe audio'}
                 </Button>
 
                 <Button
@@ -146,7 +181,7 @@ export default function App() {
                   disabled={!transcript || running}
                   icon={!summarizing ? <SparklesIcon className="h-4 w-4" /> : undefined}
                 >
-                  {summarizing ? 'Summarising…' : summary ? 'Regenerate summary' : 'Generate summary'}
+                  {summarizing ? 'Summarising...' : summary ? 'Regenerate summary' : 'Generate summary'}
                 </Button>
 
                 <div className="ml-auto flex items-center gap-2 text-[10.5px] text-ink-400">
@@ -178,8 +213,8 @@ export default function App() {
                       </span>
                       <p className="truncate text-[11px] text-ink-200">
                         {summarizing
-                          ? (summarizeProgress?.message ?? 'Summarising…')
-                          : (transcribeProgress?.message ?? 'Working…')}
+                          ? (summarizeProgress?.message ?? 'Summarising...')
+                          : (transcribeProgress?.message ?? 'Working...')}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -213,7 +248,7 @@ export default function App() {
               )}
               {!running && video && !transcript && (
                 <p className="mt-2 px-1 text-[10.5px] text-ink-500">
-                  Ready when you are — transcription starts only when you press the button.
+                  Ready when you are - transcription starts only when you press the button.
                 </p>
               )}
               {!running && transcript && !summary && (
@@ -249,7 +284,13 @@ export default function App() {
                   notes={notes}
                   busy={transcribing}
                   currentMs={currentMs}
-                  onSeek={(ms) => videoRef.current?.seek(ms)}
+                  playing={isPlaying}
+                  followToken={followToken}
+                  onSeek={(ms) => {
+                    videoRef.current?.seek(ms)
+                    setCurrentMs(ms)
+                    setFollowToken((n) => n + 1)
+                  }}
                   onCopy={handleCopyTranscript}
                   onExport={(kind) => void exportTranscript(kind)}
                   copied={copiedTranscript}
@@ -279,6 +320,7 @@ export default function App() {
         settings={settings}
         onChange={(patch) => void updateSettings(patch)}
         whisper={whisper}
+        vulkanDevices={vulkanDevices}
         opencode={opencode}
         storage={storage}
         installingWhisper={installingWhisper}

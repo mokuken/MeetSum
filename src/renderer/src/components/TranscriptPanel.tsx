@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Transcript } from '@shared/types'
 import { CheckIcon, CopyIcon, DownloadIcon, SearchIcon, WaveIcon, XIcon } from './Icons'
 import { Button, ProgressBar } from './ui'
@@ -9,6 +9,8 @@ interface TranscriptPanelProps {
   notes: string[]
   busy: boolean
   currentMs: number
+  playing: boolean
+  followToken: number
   onSeek(ms: number): void
   onCopy(): Promise<void>
   onExport(kind: 'txt' | 'srt'): void
@@ -34,6 +36,8 @@ export function TranscriptPanel({
   notes,
   busy,
   currentMs,
+  playing,
+  followToken,
   onSeek,
   onCopy,
   onExport,
@@ -42,6 +46,10 @@ export function TranscriptPanel({
   const [query, setQuery] = useState('')
   const [activeMatch, setActiveMatch] = useState(0)
   const [exportOpen, setExportOpen] = useState(false)
+  const [autoFollow, setAutoFollow] = useState(true)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const programmaticScrollRef = useRef(false)
+  const programmaticScrollTimerRef = useRef<number | null>(null)
 
   const matches = useMemo(() => {
     if (!transcript || !query.trim()) return []
@@ -52,8 +60,55 @@ export function TranscriptPanel({
   const activeSegment = useMemo(() => {
     if (!transcript) return null
     const segment = transcript.segments.find((s) => currentMs >= s.startMs && currentMs < s.endMs)
-    return segment?.id ?? null
+    return segment?.id ?? transcript.segments[transcript.segments.length - 1]?.id ?? null
   }, [transcript, currentMs])
+
+  useEffect(() => {
+    return () => {
+      if (programmaticScrollTimerRef.current) window.clearTimeout(programmaticScrollTimerRef.current)
+    }
+  }, [])
+
+  const doScrollToActive = (behavior: ScrollBehavior): void => {
+    if (!activeSegment) return
+    const el = document.getElementById(`segment-${activeSegment}`)
+    if (!el) return
+    programmaticScrollRef.current = true
+    el.scrollIntoView({ block: 'center', behavior })
+    if (programmaticScrollTimerRef.current) window.clearTimeout(programmaticScrollTimerRef.current)
+    programmaticScrollTimerRef.current = window.setTimeout(() => {
+      programmaticScrollRef.current = false
+    }, 120)
+  }
+
+  // Resume playback or explicit seek/click: re-enable follow and snap to current timestamp.
+  useEffect(() => {
+    if (followToken === 0) return
+    setAutoFollow(true)
+  }, [followToken])
+
+  useEffect(() => {
+    if (!playing) return
+    setAutoFollow(true)
+  }, [playing])
+
+  // Snap to current timestamp on explicit actions (seek/resume).
+  useEffect(() => {
+    if (followToken === 0 || !listRef.current) return
+    // Defer to let activeSegment update from currentMs first.
+    const id = window.requestAnimationFrame(() => {
+      doScrollToActive(playing ? 'auto' : 'smooth')
+    })
+    return () => window.cancelAnimationFrame(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followToken])
+
+  // Realtime follow during playback only.
+  useEffect(() => {
+    if (!playing || !autoFollow || !listRef.current) return
+    doScrollToActive('auto')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSegment, autoFollow, playing])
 
   if (!transcript) {
     return (
@@ -64,10 +119,21 @@ export function TranscriptPanel({
         <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">No transcript yet</h3>
         <p className="mt-2 max-w-xs text-[11.5px] leading-relaxed text-ink-400">
           Upload a recording and choose <span className="text-ink-200">Transcribe</span>. Audio is processed entirely on
-          this computer with Whisper — no upload required.
+          this computer with Whisper - no upload required.
         </p>
       </div>
     )
+  }
+
+  const scrollToSegment = (id: string | number, behavior: ScrollBehavior = 'smooth'): void => {
+    const el = document.getElementById(`segment-${id}`)
+    if (!el) return
+    programmaticScrollRef.current = true
+    el.scrollIntoView({ block: 'center', behavior })
+    if (programmaticScrollTimerRef.current) window.clearTimeout(programmaticScrollTimerRef.current)
+    programmaticScrollTimerRef.current = window.setTimeout(() => {
+      programmaticScrollRef.current = false
+    }, 250)
   }
 
   const jump = (direction: 1 | -1): void => {
@@ -75,7 +141,12 @@ export function TranscriptPanel({
     const next = (activeMatch + direction + matches.length) % matches.length
     setActiveMatch(next)
     const id = matches[next]
-    document.getElementById(`segment-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    scrollToSegment(id)
+  }
+
+  const handleListScroll = (): void => {
+    if (programmaticScrollRef.current) return
+    setAutoFollow(false)
   }
 
   const visibleMatches = matches.length > 0 ? new Set(matches) : null
@@ -98,7 +169,7 @@ export function TranscriptPanel({
               }
               if (event.key === 'Escape') setQuery('')
             }}
-            placeholder="Search transcript…"
+            placeholder="Search transcript..."
             className="h-8 w-full rounded-md border border-ink-650 bg-ink-850 pl-8 pr-16 text-[11.5px] text-ink-100 transition-colors duration-150 placeholder:text-ink-500 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
           />
           {query && (
@@ -179,7 +250,7 @@ export function TranscriptPanel({
 
       {busy && <ProgressBar percent={-1} indeterminate className="mx-4 mt-2" />}
 
-      <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-3 py-2">
+      <div ref={listRef} onScroll={handleListScroll} className="min-h-0 flex-1 overflow-y-auto scroll-thin px-3 py-2">
         {notes.length > 0 && (
           <div className="mb-2 rounded-md border border-ink-700/70 border-l-2 border-l-accent-500/50 bg-ink-850/40 px-3 py-2 text-[10.5px] leading-relaxed text-ink-400">
             {notes.map((note, index) => (
@@ -190,7 +261,7 @@ export function TranscriptPanel({
 
         {visibleMatches && matches.length === 0 ? (
           <div className="px-4 py-10 text-center text-[11.5px] text-ink-400">
-            No segments match “{query.trim()}”.
+            No segments match "{query.trim()}".
           </div>
         ) : (
           <ul className="space-y-0.5">

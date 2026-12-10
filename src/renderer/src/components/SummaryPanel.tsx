@@ -59,7 +59,7 @@ export function SummaryPanel({
         <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">Ready to summarise</h3>
         <p className="mt-2 max-w-sm text-[11.5px] leading-relaxed text-ink-400">
           OpenCode will read the transcript and produce Meeting Overview, Participants, Discussion Points, Decisions,
-          Action Items, Concerns and Next Steps — without inventing anything that was not said.
+          Action Items, Concerns and Next Steps - without inventing anything that was not said.
         </p>
         <Button className="mt-4" variant="primary" size="sm" onClick={onGenerate} disabled={!canGenerate} icon={<SparklesIcon className="h-4 w-4" />}>
           Generate summary
@@ -85,7 +85,7 @@ export function SummaryPanel({
         ) : (
           <Badge tone="accent">
             <SparklesIcon className="h-3 w-3 animate-pulse" />
-            Generating…
+            Generating...
           </Badge>
         )}
 
@@ -143,7 +143,7 @@ export function SummaryPanel({
       {busy && (
         <div className="border-b border-ink-700/60 px-4 py-2.5">
           <div className="mb-2 flex items-center justify-between text-[10.5px] text-ink-400">
-            <span>{progress?.message ?? 'Waiting for OpenCode…'}</span>
+            <span>{progress?.message ?? 'Waiting for OpenCode...'}</span>
             <span className="text-ink-500">This can take a minute</span>
           </div>
           <ProgressBar percent={-1} indeterminate />

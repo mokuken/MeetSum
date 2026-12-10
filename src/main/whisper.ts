@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   getWhisperModel,
   type DownloadProgress,
   type TranscriptionDevice,
+  type VulkanDeviceInfo,
   type WhisperRuntimeStatus
 } from '../shared/types'
 import { extractZip, findFile, moveDirectoryContents } from './archive'
@@ -14,8 +15,7 @@ import type { AppPaths } from './paths'
 import { runProcess } from './process'
 
 /**
- * Pinned whisper.cpp Windows builds. Nightly "b###" artefacts are the only ones
- * that ship prebuilt Windows binaries, so we pin known-good ones and verify
+ * Pinned whisper.cpp Windows builds. We pin known-good release assets and verify
  * their SHA-256. Replacing with a newer build requires updating these constants.
  */
 export interface WhisperEngineBuild {
@@ -37,12 +37,12 @@ export const WHISPER_ENGINES: Record<TranscriptionDevice, WhisperEngineBuild> = 
     size: 9168428
   },
   gpu: {
-    id: 'b5907-cuda-12.4.0',
-    version: '1.9.x (CUDA 12.4)',
-    label: 'GPU (NVIDIA CUDA)',
-    url: 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip',
-    sha256: '34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039',
-    size: 735571214
+    id: 'eviscerations-vulkan-v1.8.4',
+    version: 'v1.8.4 (Vulkan)',
+    label: 'GPU (Vulkan)',
+    url: 'https://github.com/eviscerations/whisper-windows-mcp/releases/download/v1.4.0/whisper-vulkan-win-x64.zip',
+    sha256: '8913366b0d97764767bacaf73b23e433563ab97dee6ce9550460a54215669ddb',
+    size: 18134501
   }
 }
 
@@ -74,15 +74,66 @@ export class WhisperEngine {
     return preferred
   }
 
+  async listVulkanDevices(): Promise<VulkanDeviceInfo[]> {
+    const cli = this.cliPath('gpu')
+    if (!existsSync(cli) || !existsSync(join(this.engineDir('gpu'), 'ggml-vulkan.dll'))) return []
+    const result = await runProcess(cli, ['-h'], { timeoutMs: 15_000 }).catch(() => null)
+    if (!result) return []
+    const output = `${result.stdout}\n${result.stderr}`
+    const devices: VulkanDeviceInfo[] = []
+    for (const line of output.split(/\r?\n/)) {
+      const match = /ggml_vulkan:\s*(\d+)\s*=\s*(.+)$/.exec(line.trim())
+      if (!match) continue
+      const index = Number(match[1])
+      const raw = match[2].trim()
+      const name = raw.split('|')[0]?.trim() || raw
+      devices.push({ index, name, label: name })
+    }
+    const unique = new Map<number, VulkanDeviceInfo>()
+    for (const device of devices) unique.set(device.index, device)
+    return [...unique.values()].sort((a, b) => a.index - b.index)
+  }
+
   modelPath(modelId: string): string {
     return join(this.paths.modelsDir, getWhisperModel(modelId).fileName)
   }
 
+  private engineMarkerPath(device: TranscriptionDevice): string {
+    return join(this.engineDir(device), '.engine-build.json')
+  }
+
+  private async readEngineMarker(device: TranscriptionDevice): Promise<string | null> {
+    try {
+      const raw = JSON.parse(await readFile(this.engineMarkerPath(device), 'utf8')) as { id?: string }
+      return typeof raw.id === 'string' ? raw.id : null
+    } catch {
+      return null
+    }
+  }
+
+  private async isEngineInstalled(device: TranscriptionDevice): Promise<boolean> {
+    const dir = this.engineDir(device)
+    const cli = join(dir, 'whisper-cli.exe')
+    const engine = getWhisperEngine(device)
+    const marker = await this.readEngineMarker(device)
+    if (!existsSync(cli)) {
+      if (device === 'cpu') {
+        const legacyCli = join(this.paths.whisperDir, 'whisper-cli.exe')
+        if (!existsSync(legacyCli)) return false
+        // Legacy CPU installs predate markers; accept once and let them keep working.
+        return marker === null || marker === engine.id
+      }
+      return false
+    }
+    // GPU installs must match the expected Vulkan runtime (also replaces older incompatible GPU builds).
+    if (device === 'gpu') return existsSync(join(dir, 'ggml-vulkan.dll')) && marker === engine.id
+    // CPU installs from previous versions may not have a marker; accept them.
+    return marker === null || marker === engine.id
+  }
+
   async status(modelId: string, device: TranscriptionDevice = 'cpu'): Promise<WhisperRuntimeStatus> {
     const engine = getWhisperEngine(device)
-    const legacyCpuCli = join(this.paths.whisperDir, 'whisper-cli.exe')
-    const engineOk =
-      existsSync(this.cliPath(device)) || (device === 'cpu' && existsSync(legacyCpuCli))
+    const engineOk = await this.isEngineInstalled(device)
     const model = getWhisperModel(modelId)
     let modelBytes = 0
     try {
@@ -107,7 +158,7 @@ export class WhisperEngine {
   async ensureEngine(report: InstallReporter, device: TranscriptionDevice = 'cpu', signal?: AbortSignal): Promise<void> {
     const engine = getWhisperEngine(device)
     const cliPath = this.cliPath(device)
-    if (existsSync(cliPath)) return
+    if (await this.isEngineInstalled(device)) return
 
     // Migrate legacy single-folder CPU install (pre-device support) to the CPU runtime dir.
     if (device === 'cpu') {
@@ -116,8 +167,13 @@ export class WhisperEngine {
         await rm(this.engineDir(device), { recursive: true, force: true }).catch(() => undefined)
         await mkdirSafe(this.engineDir(device))
         await moveLegacyCpuInstall(this.paths.whisperDir, this.engineDir(device))
-        if (existsSync(cliPath)) return
+        if (await this.isEngineInstalled(device)) return
       }
+    }
+
+    // If an incompatible GPU engine is present (e.g. previous non-Vulkan build), replace it.
+    if (device === 'gpu' && existsSync(cliPath) && !(await this.isEngineInstalled(device))) {
+      await rm(this.engineDir(device), { recursive: true, force: true }).catch(() => undefined)
     }
 
     report({ stage: 'engine', message: `Downloading the ${engine.label} transcription engine...` })
@@ -130,10 +186,10 @@ export class WhisperEngine {
       expectedSize: engine.size,
       signal,
       onProgress: (detail) =>
-        report({ stage: 'engine', message: `Downloading the ${engine.label} transcription engine…`, detail })
+        report({ stage: 'engine', message: `Downloading the ${engine.label} transcription engine...`, detail })
     })
 
-    report({ stage: 'engine', message: `Installing the ${engine.label} transcription engine…` })
+    report({ stage: 'engine', message: `Installing the ${engine.label} transcription engine...` })
     const staging = join(this.paths.tempDir, `whisper-install-${Date.now()}`)
     const targetDir = this.engineDir(device)
     try {
@@ -147,6 +203,11 @@ export class WhisperEngine {
       const releaseDir = cli.slice(0, Math.max(cli.lastIndexOf('\\'), cli.lastIndexOf('/')))
       await rm(targetDir, { recursive: true, force: true })
       await moveDirectoryContents(releaseDir, targetDir)
+      await writeFile(
+        this.engineMarkerPath(device),
+        JSON.stringify({ id: engine.id, version: engine.version, url: engine.url }, null, 2),
+        'utf8'
+      )
     } finally {
       await rm(staging, { recursive: true, force: true }).catch(() => undefined)
       await rm(zipPath, { force: true }).catch(() => undefined)
@@ -158,7 +219,7 @@ export class WhisperEngine {
       const detail = result.stderr || result.stdout
       const hint =
         device === 'gpu'
-          ? 'GPU mode requires a compatible NVIDIA GPU and up-to-date graphics driver/CUDA runtime support. Try CPU mode if this machine is not compatible.'
+          ? 'GPU mode requires a Vulkan-capable GPU and up-to-date graphics drivers (Vulkan runtime). Try CPU mode if this machine is not compatible.'
           : 'Check that your antivirus did not quarantine the runtime, then set it up again.'
       await rm(targetDir, { recursive: true, force: true }).catch(() => undefined)
       throw new UserFacingError('WHISPER_INSTALL_FAILED', 'The transcription engine failed to start.', {
@@ -180,7 +241,7 @@ export class WhisperEngine {
     }
 
     const friendlySize = `${(model.size / (1024 * 1024)).toFixed(0)} MB`
-    report({ stage: 'model', message: `Downloading the ${model.label} model (${friendlySize})…` })
+    report({ stage: 'model', message: `Downloading the ${model.label} model (${friendlySize})...` })
 
     await downloadFile({
       url: `${MODEL_BASE_URL}/${model.fileName}`,
@@ -189,9 +250,8 @@ export class WhisperEngine {
       expectedSize: model.size,
       signal,
       onProgress: (detail) =>
-        report({ stage: 'model', message: `Downloading the ${model.label} model (${friendlySize})…`, detail })
+        report({ stage: 'model', message: `Downloading the ${model.label} model (${friendlySize})...`, detail })
     })
-
     // Integrity-checked by downloadFile, but guard against truncated files.
     if ((await sha256File(destination)) !== model.sha256) {
       await rm(destination, { force: true })
