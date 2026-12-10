@@ -5,3 +5,4 @@ release/
 temp/
 *.log
 .DS_Store
+*.tsbuildinfo

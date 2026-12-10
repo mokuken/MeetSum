@@ -146,8 +146,8 @@ export class Summarizer {
 
     let parsed = ''
     let lineBuffer = ''
-    let lastEmit = 0
     let streamedError = ''
+    let writingNotified = false
 
     const handleLine = (line: string): void => {
       const trimmed = line.trim()
@@ -160,6 +160,10 @@ export class Summarizer {
         }
         if (event.type === 'text' && event.part?.type === 'text' && typeof event.part.text === 'string') {
           parsed += event.part.text
+          if (!writingNotified) {
+            writingNotified = true
+            onProgress({ stage: 'summarizing', message: 'OpenCode is writing the summary...' })
+          }
         } else if (event.type === 'error' && event.error?.message) {
           streamedError = event.error.message
         }
@@ -184,15 +188,6 @@ export class Summarizer {
         const lines = lineBuffer.split(/\r?\n/)
         lineBuffer = lines.pop() ?? ''
         for (const line of lines) handleLine(line)
-        const now = Date.now()
-        if (now - lastEmit > 250) {
-          lastEmit = now
-          onProgress({
-            stage: 'summarizing',
-            message: 'OpenCode is writing the summary...',
-            partial: parsed
-          })
-        }
       },
       onStderr: (chunk) => {
         if (!streamedError) {

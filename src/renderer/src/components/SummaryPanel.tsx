@@ -7,7 +7,6 @@ import { formatRelativeDate } from '../lib/format'
 
 interface SummaryPanelProps {
   summary: Summary | null
-  streamingText: string
   busy: boolean
   progress: SummarizeProgress | null
   copied: boolean
@@ -20,7 +19,6 @@ interface SummaryPanelProps {
 
 export function SummaryPanel({
   summary,
-  streamingText,
   busy,
   progress,
   copied,
@@ -32,7 +30,7 @@ export function SummaryPanel({
 }: SummaryPanelProps) {
   const [exportOpen, setExportOpen] = useState(false)
 
-  const displayMarkdown = summary?.markdown ?? streamingText
+  const displayMarkdown = summary?.markdown ?? ''
   const html = useMemo(() => (displayMarkdown ? renderMarkdown(displayMarkdown) : ''), [displayMarkdown])
 
   if (!hasTranscript) {

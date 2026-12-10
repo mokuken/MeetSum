@@ -298,7 +298,6 @@ export default function App() {
               ) : (
                 <SummaryPanel
                   summary={summary}
-                  streamingText={summarizing ? (summarizeProgress?.partial ?? '') : ''}
                   busy={summarizing}
                   progress={summarizeProgress}
                   copied={copiedSummary}

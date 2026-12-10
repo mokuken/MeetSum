@@ -343,8 +343,6 @@ export interface TranscribeProgress {
 export interface SummarizeProgress {
   stage: 'preparing' | 'checking-runtime' | 'summarizing' | 'processing' | 'done' | 'cancelled' | 'error'
   message: string
-  /** Partial streamed output from OpenCode */
-  partial?: string
 }
 
 export interface Summary {
