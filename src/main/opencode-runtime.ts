@@ -9,7 +9,7 @@ import type { AppPaths } from './paths'
 import { runProcess } from './process'
 
 /**
- * Pinned portable OpenCode distribution.
+ * Pinned OpenCode distribution.
  *
  * We fetch the official Windows x64 archive (a single self-contained
  * `opencode.exe`) and verify it against the release's published checksum, then
@@ -107,7 +107,7 @@ export class OpenCodeRuntime {
         state: 'missing',
         configured: false,
         providerCount: 0,
-        message: 'The portable OpenCode runtime is not installed.'
+        message: 'The managed OpenCode runtime is not installed.'
       }
     }
     const version = (await this.getVersion()) ?? undefined

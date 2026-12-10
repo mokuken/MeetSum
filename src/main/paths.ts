@@ -5,9 +5,9 @@ import { join } from 'node:path'
 /**
  * Centralised, application-managed storage locations.
  *
- * Prefer LOCALAPPDATA (so the portable exe behaves the same everywhere and we
- * never require admin rights). When that is unavailable, fall back to
- * Electron's userData directory which is already per-user and writable.
+ * Prefer LOCALAPPDATA (per-user, writable, and no admin rights required).
+ * When that is unavailable, fall back to Electron's userData directory which
+ * is already per-user and writable.
  *
  *   %LOCALAPPDATA%/MeetingSummarizer/
  *     runtime/opencode/opencode.exe

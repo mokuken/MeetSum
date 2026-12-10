@@ -1,6 +1,6 @@
 ﻿# Meetsum (Windows)
 
-Meetsum is a portable Windows desktop app (Electron + React) that helps you turn meeting recordings into a transcript and an AI summary - without uploading your video to a cloud service.
+Meetsum is a Windows desktop app (Electron + React) that helps you turn meeting recordings into a transcript and an AI summary - without uploading your video to a cloud service.
 
 ## What it does
 - **Upload a video** (MP4/MKV/MOV/WebM/AVI/M4V/MPEG/WMV/FLV/TS). Preview it in-app; if your codec isn't playable in Chromium, transcription still works via FFmpeg.
@@ -22,7 +22,7 @@ npm install
 npm run dev
 ```
 
-The app stores data under `%LOCALAPPDATA%\MeetingSummarizer` (runtime, models, cache, temp, logs, session, settings). Override with `MEETSUM_DATA_DIR` if needed.
+The app stores data under `%LOCALAPPDATA%\MeetingSummarizer` (runtime, models, cache, temp, logs, session, settings), regardless of the install location. Override with `MEETSUM_DATA_DIR` if needed.
 
 ## First-time setup in the app
 1. **Transcription (Settings -> Transcription)**
@@ -39,13 +39,18 @@ The app stores data under `%LOCALAPPDATA%\MeetingSummarizer` (runtime, models, c
 
 You can verify providers from a shell using the managed binary path shown in Settings, or by running the configure script created at `%LOCALAPPDATA%\MeetingSummarizer\configure-opencode.cmd`.
 
-## Build & package (portable Windows exe)
+## Build & package (Windows installer)
 ```powershell
 npm install
 npm run package
 ```
 
-Outputs go to `release/` (portable exe). The script runs `electron-vite build`, prepares bundled FFmpeg + Whisper CPU/GPU engines via `scripts/prepare-dist.cjs`, then runs `electron-builder --win portable`.
+Output goes to `release/Meetsum-Setup-<version>.exe`. The script runs `electron-vite build`, prepares bundled FFmpeg + Whisper CPU/GPU engines via `scripts/prepare-dist.cjs`, then runs `electron-builder --win nsis`.
+
+The installer:
+- Installs per user (no admin rights required) and lets you choose the install folder.
+- Creates Start Menu and desktop shortcuts.
+- Includes an uninstaller. User data in `%LOCALAPPDATA%\MeetingSummarizer` is kept on uninstall so recordings and settings are not lost.
 
 To build an unpacked directory for quick testing:
 ```powershell
@@ -66,6 +71,6 @@ npm run package:dir
 - **Large files / long meetings**: transcription is local and can take time; keep the app open during processing.
 
 ## Data & privacy
-- Recordings and transcripts stay on your machine.
+- Recordings and transcripts stay on your machine, in `%LOCALAPPDATA%\MeetingSummarizer`.
 - Only transcript text is sent to your configured AI provider when you generate a summary (via OpenCode).
 - Temp audio is cleaned after transcription; you can also clean from Settings -> Storage.

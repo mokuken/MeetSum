@@ -4,9 +4,9 @@ directories:
   buildResources: buildResources
   output: release
 files:
-  - "!**/.vscode/*"
-  - "!**/.git/*"
-  - "!**/node_modules/.cache/*"
+  - out/**
+  - package.json
+  - "!**/*.map"
 extraResources:
   - from: buildResources/ffmpeg
     to: ffmpeg
@@ -14,15 +14,22 @@ extraResources:
     to: whisper
 win:
   target:
-    - target: portable
+    - target: nsis
       arch:
         - x64
-  artifactName: "Meetsum-${version}-portable.${ext}"
-  signAndEditExecutable: false
+  artifactName: "Meetsum-Setup-${version}.${ext}"
 asar: true
 asarUnpack:
   - resources/**
   - "**/*.node"
-portable:
-  artifactName: "Meetsum-${version}-portable.exe"
-afterPack: null
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Meetsum
+  uninstallDisplayName: Meetsum
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true

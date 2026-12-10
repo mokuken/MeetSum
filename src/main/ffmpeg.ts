@@ -23,7 +23,7 @@ export function getExtension(path: string): string {
  * Locates the FFmpeg binary.
  *
  * Production: copied to `resources/ffmpeg/ffmpeg.exe` at build time so the
- * portable exe carries it (no global FFmpeg required).
+ * installed app carries it (no global FFmpeg required).
  * Development: the binary downloaded into node_modules by ffmpeg-static.
  */
 export function resolveFfmpegPath(): string {
@@ -39,7 +39,7 @@ export function resolveFfmpegPath(): string {
     if (candidate && existsSync(candidate)) return candidate
   }
   throw new UserFacingError('FFMPEG_MISSING', 'FFmpeg is not available in this build.', {
-    hint: 'Reinstall the application. FFmpeg is bundled with the portable build.'
+    hint: 'Reinstall the application. FFmpeg is bundled with the installer.'
   })
 }
 

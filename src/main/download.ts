@@ -102,7 +102,7 @@ async function downloadOnce({ url, partPath, expectedSize, signal, onProgress }:
     startAt = 0
   }
 
-  const headers: Record<string, string> = { 'User-Agent': 'MeetingSummarizer/1.0 (+portable electron)' }
+  const headers: Record<string, string> = { 'User-Agent': 'MeetingSummarizer/1.0 (+electron)' }
   if (startAt > 0) headers.Range = `bytes=${startAt}-`
 
   const response = await fetch(url, { headers, signal, redirect: 'follow' })

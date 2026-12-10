@@ -13,8 +13,8 @@ import { toAppError } from './errors'
 import { handleMediaRequest } from './media'
 
 /**
- * Data lives under %LOCALAPPDATA%/MeetingSummarizer so the portable exe behaves
- * consistently no matter where it is run from (USB drive, Downloads, ...).
+ * User data lives under %LOCALAPPDATA%/MeetingSummarizer so the installed app
+ * never needs admin rights and upgrades/uninstalls leave recordings intact.
  */
 const paths = new AppPaths()
 process.env.MEETSUM_DATA_DIR = paths.baseDir

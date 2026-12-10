@@ -75,7 +75,7 @@ export const Errors = {
       hint: 'Make sure the meeting audio is audible and not silent for long stretches.'
     }),
   opencodeMissing: () =>
-    new UserFacingError('OPENCODE_MISSING', 'The portable OpenCode runtime is not installed yet.', {
+    new UserFacingError('OPENCODE_MISSING', 'The managed OpenCode runtime is not installed yet.', {
       hint: 'Open Settings and click "Set up OpenCode" to download it (about 135 MB).'
     }),
   opencodeInitFailed: (detail?: string) =>
