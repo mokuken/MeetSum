@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AppError,
   AppSettings,
+  InstalledWhisperModel,
   OpenCodeRuntimeStatus,
   RuntimeInstallProgress,
   SummarizeProgress,
@@ -22,6 +23,7 @@ interface StorageInfo {
   baseDir: string
   tempBytes: number
   modelsBytes: number
+  models: InstalledWhisperModel[]
 }
 
 interface Toast {
@@ -110,6 +112,7 @@ export function useWorkflow() {
   const [opencodeInstallProgress, setOpencodeInstallProgress] = useState<RuntimeInstallProgress | null>(null)
   const [checkingProvider, setCheckingProvider] = useState(false)
   const [cleaning, setCleaning] = useState(false)
+  const [deletingModelId, setDeletingModelId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const toastId = useRef(0)
@@ -214,7 +217,7 @@ export function useWorkflow() {
         }
         if (snapshot.notes?.length) setNotes(snapshot.notes)
       }
-      if (loadedSettings.transcriptionDevice === 'gpu' && status.engine === 'present') {
+      if (loadedSettings.transcriptionDevice === 'gpu') {
         void refreshVulkanDevices()
       } else {
         setVulkanDevices([])
@@ -296,7 +299,9 @@ export function useWorkflow() {
       setSettingsOpen(true)
       const deviceLabel = settings.transcriptionDevice === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
       setNotice(
-        `Download the ${selected.label} model (${formatBytes(selected.size)}) and the ${deviceLabel} Whisper engine to start transcribing.`
+        settings.transcriptionDevice === 'gpu'
+          ? `Set up the bundled ${deviceLabel} Whisper engine and download the ${selected.label} model (${formatBytes(selected.size)}) to start transcribing.`
+          : `Set up the bundled ${deviceLabel} Whisper engine and download the ${selected.label} model (${formatBytes(selected.size)}) to start transcribing.`
       )
       pushToast('Set up the transcription engine first', 'info')
       return false
@@ -466,11 +471,11 @@ export function useWorkflow() {
       // If device changed, status was refreshed from main for that device; keep UX clear.
       if (patch.transcriptionDevice && status.engine !== 'present') {
         const deviceLabel = next.transcriptionDevice === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
-        setNotice(`Switch to ${deviceLabel} selected. Download the ${deviceLabel} engine to use it.`)
+        setNotice(next.transcriptionDevice === 'gpu' ? `Switch to ${deviceLabel} selected. Set up the bundled ${deviceLabel} engine to use it.` : `Switch to ${deviceLabel} selected. Download the ${deviceLabel} engine to use it.`)
       }
-      if (next.transcriptionDevice === 'gpu' && status.engine === 'present') {
+      if (next.transcriptionDevice === 'gpu') {
         void refreshVulkanDevices()
-      } else if (next.transcriptionDevice !== 'gpu') {
+      } else {
         setVulkanDevices([])
       }
     },
@@ -479,8 +484,8 @@ export function useWorkflow() {
 
   const installWhisper = useCallback(async () => {
     setInstallingWhisper(true)
-    setWhisperInstallMessage('Starting download...')
-    setWhisperInstallProgress({ message: 'Starting download...' })
+    setWhisperInstallMessage('Starting setup...')
+    setWhisperInstallProgress({ message: 'Starting setup...' })
     setNotice(null)
     const result = await api.installWhisper()
     setInstallingWhisper(false)
@@ -556,6 +561,24 @@ export function useWorkflow() {
     )
   }, [api, pushToast, refreshStorage])
 
+  const deleteModel = useCallback(async (modelId: string) => {
+    const label = getWhisperModel(modelId).label
+    setDeletingModelId(modelId)
+    const result = await api.deleteModel(modelId)
+    setDeletingModelId(null)
+    await Promise.all([refreshStorage(), refreshWhisper()])
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    pushToast(
+      result.value.removedBytes > 0
+        ? `Deleted ${label} (${formatBytes(result.value.removedBytes)})`
+        : `${label} is not downloaded`,
+      'success'
+    )
+  }, [api, pushToast, refreshStorage, refreshWhisper])
+
   const dismissToast = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id))
   }, [])
@@ -591,6 +614,7 @@ export function useWorkflow() {
     opencodeInstallProgress,
     checkingProvider,
     cleaning,
+    deletingModelId,
     notice,
     setNotice,
     pickVideo,
@@ -611,6 +635,7 @@ export function useWorkflow() {
     configureProvider,
     recheckProvider,
     cleanupTemp,
+    deleteModel,
     refreshStorage
   }
 }

@@ -1,9 +1,12 @@
+import { app } from 'electron'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  WHISPER_MODELS,
   getWhisperModel,
   type DownloadProgress,
+  type InstalledWhisperModel,
   type TranscriptionDevice,
   type VulkanDeviceInfo,
   type WhisperRuntimeStatus
@@ -74,9 +77,28 @@ export class WhisperEngine {
     return preferred
   }
 
+  private bundledEngineDir(device: TranscriptionDevice): string | null {
+    const rel = join('whisper', device)
+    const candidates = app.isPackaged
+      ? [join(process.resourcesPath, rel)]
+      : [join(app.getAppPath(), 'buildResources', rel), join(process.cwd(), 'buildResources', rel)]
+    for (const candidate of candidates) {
+      if (existsSync(join(candidate, 'whisper-cli.exe'))) return candidate
+    }
+    return null
+  }
+
   async listVulkanDevices(): Promise<VulkanDeviceInfo[]> {
-    const cli = this.cliPath('gpu')
-    if (!existsSync(cli) || !existsSync(join(this.engineDir('gpu'), 'ggml-vulkan.dll'))) return []
+    let cli = this.cliPath('gpu')
+    let dir = this.engineDir('gpu')
+    if (!existsSync(cli) || !existsSync(join(dir, 'ggml-vulkan.dll'))) {
+      const bundled = this.bundledEngineDir('gpu')
+      if (bundled && existsSync(join(bundled, 'whisper-cli.exe')) && existsSync(join(bundled, 'ggml-vulkan.dll'))) {
+        cli = join(bundled, 'whisper-cli.exe')
+        dir = bundled
+      }
+    }
+    if (!existsSync(cli) || !existsSync(join(dir, 'ggml-vulkan.dll'))) return []
     const result = await runProcess(cli, ['-h'], { timeoutMs: 15_000 }).catch(() => null)
     if (!result) return []
     const output = `${result.stdout}\n${result.stderr}`
@@ -154,7 +176,7 @@ export class WhisperEngine {
     }
   }
 
-  /** Downloads and installs the whisper.cpp binary bundle for the selected device if needed. */
+  /** Installs the whisper.cpp binary bundle for the selected device if needed. Uses a bundled engine when shipped. */
   async ensureEngine(report: InstallReporter, device: TranscriptionDevice = 'cpu', signal?: AbortSignal): Promise<void> {
     const engine = getWhisperEngine(device)
     const cliPath = this.cliPath(device)
@@ -174,6 +196,34 @@ export class WhisperEngine {
     // If an incompatible GPU engine is present (e.g. previous non-Vulkan build), replace it.
     if (device === 'gpu' && existsSync(cliPath) && !(await this.isEngineInstalled(device))) {
       await rm(this.engineDir(device), { recursive: true, force: true }).catch(() => undefined)
+    }
+
+    // Prefer a bundled engine (shipped with the app) to avoid downloads.
+    const bundled = this.bundledEngineDir(device)
+    if (bundled) {
+      report({ stage: 'engine', message: `Installing bundled ${engine.label} transcription engine...` })
+      const targetDir = this.engineDir(device)
+      await rm(targetDir, { recursive: true, force: true }).catch(() => undefined)
+      await mkdirSafe(targetDir)
+      await cp(bundled, targetDir, { recursive: true, force: true })
+      await writeFile(
+        this.engineMarkerPath(device),
+        JSON.stringify({ id: engine.id, version: engine.version, url: engine.url, bundled: true }, null, 2),
+        'utf8'
+      )
+      const result = await runProcess(cliPath, ['--help'], { timeoutMs: 30_000 })
+      const looksAlive = /whisper|usage|--model/i.test(result.stdout + result.stderr)
+      if (!existsSync(cliPath) || (result.code !== 0 && !looksAlive)) {
+        const detail = result.stderr || result.stdout
+        const hint =
+          device === 'gpu'
+            ? 'GPU mode requires a Vulkan-capable GPU and up-to-date graphics drivers (Vulkan runtime). Try CPU mode if this machine is not compatible.'
+            : 'Check that your antivirus did not quarantine the runtime, then set it up again.'
+        await rm(targetDir, { recursive: true, force: true }).catch(() => undefined)
+        throw new UserFacingError('WHISPER_INSTALL_FAILED', 'The transcription engine failed to start.', { detail, hint })
+      }
+      report({ stage: 'engine', message: `${engine.label} transcription engine ready.` })
+      return
     }
 
     report({ stage: 'engine', message: `Downloading the ${engine.label} transcription engine...` })
@@ -261,15 +311,41 @@ export class WhisperEngine {
     return destination
   }
 
-  /** Removes the engine and every downloaded model. */
-  async removeAll(): Promise<void> {
-    await rm(this.paths.whisperDir, { recursive: true, force: true }).catch(() => undefined)
+  /** Lists model files currently present on disk, with their real sizes. */
+  async listInstalledModels(): Promise<InstalledWhisperModel[]> {
+    const installed: InstalledWhisperModel[] = []
+    for (const model of WHISPER_MODELS) {
+      const info = await stat(join(this.paths.modelsDir, model.fileName)).catch(() => null)
+      if (!info?.isFile() || info.size <= 0) continue
+      installed.push({ id: model.id, label: model.label, fileName: model.fileName, bytes: info.size })
+    }
+    return installed
+  }
+
+  /** Removes a single downloaded model file and returns the freed bytes. */
+  async removeModel(modelId: string): Promise<number> {
+    const model = WHISPER_MODELS.find((candidate) => candidate.id === modelId)
+    if (!model) return 0
+    const target = join(this.paths.modelsDir, model.fileName)
+    const info = await stat(target).catch(() => null)
+    await rm(target, { force: true }).catch(() => undefined)
+    return info?.isFile() ? info.size : 0
+  }
+
+  /** Removes every downloaded model file, leaving the transcription engine in place. */
+  async removeModels(): Promise<void> {
     const entries = await readdir(this.paths.modelsDir).catch(() => [] as string[])
     for (const entry of entries) {
       if (entry.startsWith('ggml-')) {
         await rm(join(this.paths.modelsDir, entry), { force: true }).catch(() => undefined)
       }
     }
+  }
+
+  /** Removes the engine and every downloaded model. */
+  async removeAll(): Promise<void> {
+    await rm(this.paths.whisperDir, { recursive: true, force: true }).catch(() => undefined)
+    await this.removeModels()
   }
 }
 

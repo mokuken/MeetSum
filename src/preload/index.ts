@@ -46,6 +46,7 @@ const api: ElectronAPI = {
 
   exportFile: (request: ExportRequest) => ipcRenderer.invoke(IPC.exportFile, request),
   cleanupTemp: () => ipcRenderer.invoke(IPC.cleanupTemp),
+  deleteModel: (modelId: string) => ipcRenderer.invoke(IPC.deleteModel, modelId),
   getStorageInfo: () => ipcRenderer.invoke(IPC.storageInfo),
   getOpenCodeRuntimeDir: () => ipcRenderer.invoke(IPC.opencodeRuntimeDir),
 

@@ -10,6 +10,8 @@ files:
 extraResources:
   - from: buildResources/ffmpeg
     to: ffmpeg
+  - from: buildResources/whisper
+    to: whisper
 win:
   target:
     - target: portable

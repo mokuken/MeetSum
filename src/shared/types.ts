@@ -58,6 +58,14 @@ export interface WhisperModelInfo {
   description: string
 }
 
+/** A model that currently occupies disk space in the app-managed models folder. */
+export interface InstalledWhisperModel {
+  id: string
+  label: string
+  fileName: string
+  bytes: number
+}
+
 export const WHISPER_MODELS: WhisperModelInfo[] = [
   {
     id: 'tiny.en',
@@ -432,7 +440,13 @@ export interface ElectronAPI {
 
   exportFile(request: ExportRequest): Promise<Result<ExportResult>>
   cleanupTemp(): Promise<Result<{ removedBytes: number }>>
-  getStorageInfo(): Promise<{ baseDir: string; tempBytes: number; modelsBytes: number }>
+  deleteModel(modelId: string): Promise<Result<{ removedBytes: number }>>
+  getStorageInfo(): Promise<{
+    baseDir: string
+    tempBytes: number
+    modelsBytes: number
+    models: InstalledWhisperModel[]
+  }>
   getOpenCodeRuntimeDir(): Promise<string>
 
   onTranscribeProgress(cb: (p: TranscribeProgress) => void): () => void
@@ -467,6 +481,7 @@ export const IPC = {
   clearSession: 'session:clear',
   exportFile: 'file:export',
   cleanupTemp: 'storage:cleanup',
+  deleteModel: 'storage:delete-model',
   storageInfo: 'storage:info',
   opencodeRuntimeDir: 'opencode:runtime-dir'
 } as const

@@ -194,7 +194,7 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
       if (runtime.engine !== 'present' || runtime.model !== 'present') {
         const engineHint =
           runtime.engine !== 'present'
-            ? `Open Settings to download the ${engine.label} engine${current.transcriptionDevice === 'gpu' ? ' (Vulkan)' : ''}.`
+            ? `Open Settings to set up the bundled ${engine.label} engine.`
             : `Open Settings to download the ${model.label} model (about ${(model.size / (1024 * 1024)).toFixed(0)} MB).`
         throw new UserFacingError(
           'TRANSCRIPTION_SETUP_REQUIRED',
@@ -337,7 +337,8 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     return {
       baseDir: paths.baseDir,
       tempBytes: await directorySize(paths.tempDir),
-      modelsBytes: await directorySize(paths.modelsDir)
+      modelsBytes: await directorySize(paths.modelsDir),
+      models: await whisper.listInstalledModels()
     }
   })
 
@@ -348,6 +349,16 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
       await emptyDirectory(paths.tempDir)
       const after = await directorySize(paths.tempDir)
       return { removedBytes: Math.max(0, before - after) }
+    })
+  )
+
+  ipcMain.handle(IPC.deleteModel, (_event, modelId: string) =>
+    guarded(async () => {
+      if (typeof modelId !== 'string' || !modelId) {
+        throw new UserFacingError('INVALID_MODEL', 'Choose a Whisper model to delete.')
+      }
+      const removedBytes = await whisper.removeModel(modelId)
+      return { removedBytes }
     })
   )
 

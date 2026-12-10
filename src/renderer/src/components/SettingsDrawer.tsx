@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import {
   SUMMARY_LANGUAGES,
   SUPPORTED_LANGUAGES,
   WHISPER_MODELS,
   type AppSettings,
+  type InstalledWhisperModel,
   type OpenCodeRuntimeStatus,
   type RuntimeInstallProgress,
   type TranscriptionDevice,
@@ -27,6 +28,7 @@ interface StorageInfo {
   baseDir: string
   tempBytes: number
   modelsBytes: number
+  models: InstalledWhisperModel[]
 }
 
 interface SettingsDrawerProps {
@@ -51,8 +53,10 @@ interface SettingsDrawerProps {
   onConfigureProvider(): void
   onRecheckProvider(): void
   onCleanup(): void
+  onDeleteModel(modelId: string): void
   onRefreshStorage(): void
   cleaning: boolean
+  deletingModelId: string | null
   notice?: string | null
 }
 
@@ -79,8 +83,10 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     onConfigureProvider,
     onRecheckProvider,
     onCleanup,
+    onDeleteModel,
     onRefreshStorage,
     cleaning,
+    deletingModelId,
     notice
   } = props
 
@@ -98,7 +104,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
   const needsSetup = !engineReady || !modelReady
   const device = settings.transcriptionDevice
   const engineLabel = device === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
-  const engineDownloadLabel = device === 'gpu' ? 'Download GPU engine (~17 MB)' : 'Download CPU engine (~9 MB)'
+  const engineActionLabel = 'Set up engine (bundled)'
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -173,8 +179,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   )}
                 </div>
                 <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
-                  whisper.cpp runs offline. The selected engine is downloaded into the app-managed runtime folder. GPU mode uses Vulkan and
-                  requires a compatible GPU/driver.
+                  CPU and GPU (Vulkan) engines are bundled with the app and installed locally automatically on first launch (or on demand from Settings). GPU mode uses Vulkan and requires a compatible GPU/driver.
                 </p>
 
                 <div className="mt-3">
@@ -249,7 +254,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 )}
                 {!engineReady && !installingWhisper && (
                   <Button className="mt-3" size="sm" variant="primary" onClick={onInstallWhisper}>
-                    {engineDownloadLabel}
+                    {engineActionLabel}
                   </Button>
                 )}
               </section>
@@ -264,8 +269,8 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   >
                     {WHISPER_MODELS.map((model) => (
                       <option key={model.id} value={model.id}>
-                        {model.label} · {formatBytes(model.size)}
-                        {model.englishOnly ? '' : ' · multilingual'}
+                        {model.label} Â· {formatBytes(model.size)}
+                        {model.englishOnly ? '' : ' Â· multilingual'}
                       </option>
                     ))}
                   </select>
@@ -520,6 +525,46 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   Temporary audio is also removed automatically after every transcription.
                 </p>
               </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <SectionLabel>Downloaded models</SectionLabel>
+                {storage && storage.models.length > 0 ? (
+                  <ul className="mt-2 divide-y divide-ink-700/60 overflow-hidden rounded-md border border-ink-700/60">
+                    {storage.models.map((model) => {
+                      const inUse = model.id === settings.modelId
+                      return (
+                        <li key={model.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate text-[11.5px] text-ink-100">{model.label}</p>
+                              {inUse && <Badge tone="accent">In use</Badge>}
+                            </div>
+                            <p className="truncate font-mono text-[10px] tabular-nums text-ink-500">
+                              {model.fileName} Â· {formatBytes(model.bytes)}
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            loading={deletingModelId === model.id}
+                            disabled={deletingModelId !== null}
+                            onClick={() => onDeleteModel(model.id)}
+                          >
+                            Delete
+                          </Button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-[11.5px] leading-[1.6] text-ink-400">
+                    No Whisper models are downloaded. Choose a model in the Transcription tab to download one.
+                  </p>
+                )}
+                <p className="mt-2 text-[10.5px] leading-[1.6] text-ink-500">
+                  Deleting a model frees its disk space. You will need to download it again before transcribing with it.
+                </p>
+              </section>
             </div>
           )}
 
@@ -551,3 +596,4 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     </div>
   )
 }
+

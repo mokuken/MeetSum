@@ -58,6 +58,7 @@ export default function App() {
     opencodeInstallProgress,
     checkingProvider,
     cleaning,
+    deletingModelId,
     notice,
     pickVideo,
     acceptDroppedVideo,
@@ -77,6 +78,7 @@ export default function App() {
     configureProvider,
     recheckProvider,
     cleanupTemp,
+    deleteModel,
     refreshStorage
   } = workflow
 
@@ -335,8 +337,10 @@ export default function App() {
         onConfigureProvider={() => void configureProvider()}
         onRecheckProvider={() => void recheckProvider()}
         onCleanup={() => void cleanupTemp()}
+        onDeleteModel={(modelId) => void deleteModel(modelId)}
         onRefreshStorage={() => void refreshStorage()}
         cleaning={cleaning}
+        deletingModelId={deletingModelId}
         notice={notice}
       />
 

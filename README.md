@@ -1,20 +1,20 @@
-# Meetsum (Windows)
+﻿# Meetsum (Windows)
 
 Meetsum is a portable Windows desktop app (Electron + React) that helps you turn meeting recordings into a transcript and an AI summary - without uploading your video to a cloud service.
 
 ## What it does
 - **Upload a video** (MP4/MKV/MOV/WebM/AVI/M4V/MPEG/WMV/FLV/TS). Preview it in-app; if your codec isn't playable in Chromium, transcription still works via FFmpeg.
-- **Transcribe locally** with **whisper.cpp** (downloaded on demand). Choose **CPU** (default) or **GPU (Vulkan)** in Settings. Output includes timestamps, optional stereo speaker labels, search, click-to-seek, and export (TXT/SRT).
+- **Transcribe locally** with **whisper.cpp**. Choose **CPU** (default) or **GPU (Vulkan)** in Settings. Both engines are bundled with the app and auto-installed locally on first launch. Output includes timestamps, optional stereo speaker labels, search, click-to-seek, and export (TXT/SRT).
 - **Summarize with OpenCode** using the managed **OpenCode CLI** (downloaded on demand). Produces a structured Markdown summary (Overview, Participants, Discussion Points, Decisions, Action Items, Issues/Concerns, Next Steps).
-- **Exports**: copy/export transcript (TXT/SRT) and summary (MD/TXT). Originals are never modified/deleted.
+- **Exports**: copy/export transcript/summary as needed. Originals are never modified/deleted.
 
 ## Requirements (development)
 - Windows 10/11 (x64)
 - Node.js 24+ and npm (project was developed with Node 24.21.0 / npm 11.19.0)
-- Internet access on first run to download: **OpenCode runtime** (~135 MB), **Whisper engine** (CPU ~9 MB, or GPU/Vulkan ~17 MB), and a **Whisper model** (e.g. `small.en` ~466 MB)
+- Internet access on first run to download: **OpenCode runtime** (~135 MB) and a **Whisper model** (e.g. `small.en` ~466 MB). CPU and Vulkan GPU Whisper engines are bundled with the app.
 - For **GPU transcription (optional)**: a compatible Vulkan-capable GPU and up-to-date graphics drivers (Vulkan runtime). If GPU mode fails on your system, switch back to CPU.
 
-Note: FFmpeg is bundled from `ffmpeg-static` in dev; for packaging it is copied into `buildResources/ffmpeg` by `scripts/prepare-dist.cjs`.
+Note: FFmpeg is bundled from `ffmpeg-static` in dev; for packaging it is copied into `buildResources/ffmpeg` by `scripts/prepare-dist.cjs`. Whisper CPU/GPU engine bundles are also prepared into `buildResources/whisper/*` by the same script.
 
 ## Run in development
 ```powershell
@@ -27,9 +27,10 @@ The app stores data under `%LOCALAPPDATA%\MeetingSummarizer` (runtime, models, c
 ## First-time setup in the app
 1. **Transcription (Settings -> Transcription)**
    - Choose **Transcription device**: **CPU** (recommended) or **GPU (Vulkan)**.
-   - Download the selected Whisper engine if prompted, then download a model (default **small.en**).
+   - CPU/GPU Whisper engines are bundled and auto-installed locally on first launch (you can also click setup in Settings).
+   - Download a model (default **small.en**).
    - Optional: choose language (ignored for `.en` models) and toggle speaker separation (stereo only).
-   - GPU note: the Vulkan GPU engine is smaller, but compatibility depends on your GPU/driver. CPU remains available as a fallback.
+   - GPU note: the Vulkan GPU engine is bundled, but compatibility depends on your GPU/driver. CPU remains available as a fallback.
 2. **AI summary (Settings -> AI Summary)**
    - Click **Set up OpenCode** to download the managed runtime.
    - Click **Configure provider** and complete `opencode auth login` in the opened console window (sign in to a provider like Google/OpenRouter/etc.). Return to the app and click **Recheck**.
@@ -44,7 +45,7 @@ npm install
 npm run package
 ```
 
-Outputs go to `release/` (portable exe). The script runs `electron-vite build`, copies FFmpeg via `scripts/prepare-dist.cjs`, then runs `electron-builder --win portable`.
+Outputs go to `release/` (portable exe). The script runs `electron-vite build`, prepares bundled FFmpeg + Whisper CPU/GPU engines via `scripts/prepare-dist.cjs`, then runs `electron-builder --win portable`.
 
 To build an unpacked directory for quick testing:
 ```powershell

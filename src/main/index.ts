@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, protocol, Menu, shell } from 'electron'
+﻿import { app, BrowserWindow, dialog, protocol, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { AppPaths } from './paths'
 import { SettingsStore } from './settings'
@@ -52,6 +52,17 @@ if (!singleInstance) {
 
   app.whenReady().then(() => {
     paths.ensure()
+
+    // Auto-install bundled Whisper engines (CPU/GPU) so both are ready without manual setup.
+    void (async () => {
+      for (const device of ['cpu', 'gpu'] as const) {
+        try {
+          await whisper.ensureEngine(() => {}, device)
+        } catch (error) {
+          console.warn(`[whisper] Auto-setup failed for ${device} engine:`, toAppError(error))
+        }
+      }
+    })()
 
     protocol.handle('meetsum-media', (request) => handleMediaRequest(request))
 

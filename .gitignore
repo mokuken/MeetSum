@@ -6,3 +6,6 @@ temp/
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# Prepared/bundled whisper runtimes (downloaded by scripts/prepare-dist.cjs)
+buildResources/whisper/
