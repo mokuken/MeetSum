@@ -58,9 +58,23 @@ export function TranscriptPanel({
   }, [transcript, query])
 
   const activeSegment = useMemo(() => {
-    if (!transcript) return null
-    const segment = transcript.segments.find((s) => currentMs >= s.startMs && currentMs < s.endMs)
-    return segment?.id ?? transcript.segments[transcript.segments.length - 1]?.id ?? null
+    if (!transcript || transcript.segments.length === 0) return null
+
+    const exact = transcript.segments.find((s) => currentMs >= s.startMs && currentMs < s.endMs)
+    if (exact) return exact.id
+
+    const first = transcript.segments[0]
+    if (currentMs < first.startMs) return first.id
+
+    const last = transcript.segments[transcript.segments.length - 1]
+    if (currentMs >= last.endMs) return last.id
+
+    // In a gap between segments, keep the most recent segment that started.
+    for (let i = transcript.segments.length - 1; i >= 0; i--) {
+      if (currentMs >= transcript.segments[i].startMs) return transcript.segments[i].id
+    }
+
+    return last.id
   }, [transcript, currentMs])
 
   useEffect(() => {
