@@ -50,6 +50,13 @@ const api: ElectronAPI = {
   getStorageInfo: () => ipcRenderer.invoke(IPC.storageInfo),
   getOpenCodeRuntimeDir: () => ipcRenderer.invoke(IPC.opencodeRuntimeDir),
 
+  windowMinimize: () => ipcRenderer.invoke(IPC.windowMinimize),
+  windowToggleMaximize: () => ipcRenderer.invoke(IPC.windowToggleMaximize),
+  windowClose: () => ipcRenderer.invoke(IPC.windowClose),
+  windowIsMaximized: () => ipcRenderer.invoke(IPC.windowIsMaximized),
+  onWindowMaximized: (callback: (maximized: boolean) => void) =>
+    subscribe<boolean>(IPC.windowMaximized, callback),
+
   onTranscribeProgress: (callback: (progress: TranscribeProgress) => void) =>
     subscribe<TranscribeProgress>(IPC.transcribeProgress, callback),
   onSummarizeProgress: (callback: (progress: SummarizeProgress) => void) =>

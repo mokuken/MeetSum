@@ -449,6 +449,12 @@ export interface ElectronAPI {
   }>
   getOpenCodeRuntimeDir(): Promise<string>
 
+  windowMinimize(): Promise<void>
+  windowToggleMaximize(): Promise<void>
+  windowClose(): Promise<void>
+  windowIsMaximized(): Promise<boolean>
+  onWindowMaximized(cb: (maximized: boolean) => void): () => void
+
   onTranscribeProgress(cb: (p: TranscribeProgress) => void): () => void
   onSummarizeProgress(cb: (p: SummarizeProgress) => void): () => void
   onWhisperInstallProgress(cb: (p: RuntimeInstallProgress) => void): () => void
@@ -483,5 +489,10 @@ export const IPC = {
   cleanupTemp: 'storage:cleanup',
   deleteModel: 'storage:delete-model',
   storageInfo: 'storage:info',
-  opencodeRuntimeDir: 'opencode:runtime-dir'
+  opencodeRuntimeDir: 'opencode:runtime-dir',
+  windowMinimize: 'window:minimize',
+  windowToggleMaximize: 'window:toggle-maximize',
+  windowClose: 'window:close',
+  windowIsMaximized: 'window:is-maximized',
+  windowMaximized: 'window:maximized'
 } as const

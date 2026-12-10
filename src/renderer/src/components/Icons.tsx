@@ -133,6 +133,25 @@ export const XIcon = (props: IconProps) => (
   </Icon>
 )
 
+export const MinimizeIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M5 12h14" />
+  </Icon>
+)
+
+export const MaximizeIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="5" y="5" width="14" height="14" rx="1.8" />
+  </Icon>
+)
+
+export const RestoreIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M9 9V6.5A1.5 1.5 0 0 1 10.5 5h8A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H15" />
+    <rect x="4" y="9" width="11" height="11" rx="1.5" />
+  </Icon>
+)
+
 export const LoaderIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M12 3a9 9 0 1 0 9 9" />

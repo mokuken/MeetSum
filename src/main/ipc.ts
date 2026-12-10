@@ -65,6 +65,27 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
   let transcribeController: AbortController | null = null
   let summarizeController: AbortController | null = null
 
+  /* -------------------------------- window -------------------------------- */
+
+  ipcMain.handle(IPC.windowMinimize, () => {
+    getWindow()?.minimize()
+  })
+
+  ipcMain.handle(IPC.windowToggleMaximize, () => {
+    const window = getWindow()
+    if (!window) return
+    if (window.isMaximized()) window.unmaximize()
+    else window.maximize()
+  })
+
+  ipcMain.handle(IPC.windowClose, () => {
+    getWindow()?.close()
+  })
+
+  ipcMain.handle(IPC.windowIsMaximized, () => {
+    return getWindow()?.isMaximized() ?? false
+  })
+
   /* ----------------------------- media / video ----------------------------- */
 
   ipcMain.handle(IPC.pickVideo, () =>

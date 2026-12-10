@@ -89,6 +89,7 @@ function createWindow(): void {
     backgroundColor: '#0a0b0d',
     title: 'Meetsum',
     autoHideMenuBar: true,
+    frame: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -100,6 +101,14 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => {
     mainWindow?.show()
+  })
+
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window:maximized', true)
+  })
+
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window:maximized', false)
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

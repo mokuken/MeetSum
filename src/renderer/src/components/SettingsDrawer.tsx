@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   SUMMARY_LANGUAGES,
   SUPPORTED_LANGUAGES,
@@ -269,8 +269,8 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   >
                     {WHISPER_MODELS.map((model) => (
                       <option key={model.id} value={model.id}>
-                        {model.label} Â· {formatBytes(model.size)}
-                        {model.englishOnly ? '' : ' Â· multilingual'}
+                        {model.label} - {formatBytes(model.size)}
+                        {model.englishOnly ? '' : ' - multilingual'}
                       </option>
                     ))}
                   </select>
@@ -540,7 +540,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                               {inUse && <Badge tone="accent">In use</Badge>}
                             </div>
                             <p className="truncate font-mono text-[10px] tabular-nums text-ink-500">
-                              {model.fileName} Â· {formatBytes(model.bytes)}
+                              {model.fileName} - {formatBytes(model.bytes)}
                             </p>
                           </div>
                           <Button
@@ -596,4 +596,5 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     </div>
   )
 }
+
 

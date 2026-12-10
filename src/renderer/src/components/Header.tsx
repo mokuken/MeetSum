@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import type { OpenCodeRuntimeStatus, WhisperRuntimeStatus } from '@shared/types'
-import { SettingsIcon, WaveIcon } from './Icons'
+import { MaximizeIcon, MinimizeIcon, RestoreIcon, SettingsIcon, WaveIcon, XIcon } from './Icons'
 import { IconButton } from './ui'
 
 interface HeaderProps {
@@ -32,13 +33,50 @@ function RuntimeChip({
   )
 }
 
+function WindowControl({
+  label,
+  onClick,
+  children,
+  danger = false
+}: {
+  label: string
+  onClick(): void
+  children: React.ReactNode
+  danger?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={`no-drag inline-flex h-8 w-10 items-center justify-center transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-400 ${
+        danger
+          ? 'text-ink-300 hover:bg-red-500/85 hover:text-white'
+          : 'text-ink-300 hover:bg-ink-800 hover:text-ink-100'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
 export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
   const whisperReady = whisper?.engine === 'present' && whisper?.model === 'present'
   const opencodeReady = opencode?.state === 'present' && opencode?.configured
+  const [maximized, setMaximized] = useState(false)
+
+  useEffect(() => {
+    void window.meetsum?.windowIsMaximized().then(setMaximized)
+    return window.meetsum?.onWindowMaximized(setMaximized)
+  }, [])
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-ink-700/60 px-5">
-      <div className="flex items-center gap-3">
+    <header
+      className="flex h-14 shrink-0 items-center justify-between border-b border-ink-700/60 pl-5 pr-1.5"
+      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+    >
+      <div className="flex min-w-0 items-center gap-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-md border border-ink-700 bg-ink-850">
           <WaveIcon className="h-4 w-4 text-accent-400" />
         </div>
@@ -53,7 +91,7 @@ export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 no-drag">
         <RuntimeChip
           ok={Boolean(whisperReady)}
           label={whisperReady ? 'Whisper ready' : 'Whisper not set up'}
@@ -73,9 +111,24 @@ export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
           onClick={onOpenSettings}
         />
         <div className="mx-1.5 h-4 w-px bg-ink-700/80" />
-        <IconButton label="Settings" onClick={onOpenSettings}>
+        <IconButton label="Settings" onClick={onOpenSettings} className="no-drag">
           <SettingsIcon className="h-4 w-4" />
         </IconButton>
+        <div className="mx-1.5 h-4 w-px bg-ink-700/80" />
+        <div className="ml-1 flex items-center">
+          <WindowControl label="Minimize" onClick={() => void window.meetsum.windowMinimize()}>
+            <MinimizeIcon className="h-4 w-4" />
+          </WindowControl>
+          <WindowControl
+            label={maximized ? 'Restore' : 'Maximize'}
+            onClick={() => void window.meetsum.windowToggleMaximize()}
+          >
+            {maximized ? <RestoreIcon className="h-3.5 w-3.5" /> : <MaximizeIcon className="h-3.5 w-3.5" />}
+          </WindowControl>
+          <WindowControl label="Close" onClick={() => void window.meetsum.windowClose()} danger>
+            <XIcon className="h-4 w-4" />
+          </WindowControl>
+        </div>
       </div>
     </header>
   )
