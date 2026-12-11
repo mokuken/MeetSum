@@ -7,7 +7,8 @@ import { TranscriptPanel } from './components/TranscriptPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { ErrorBanner, ToastStack } from './components/Feedback'
-import { SparklesIcon, WaveIcon } from './components/Icons'
+import { CheckIcon, CopyIcon, DownloadIcon, SparklesIcon, WaveIcon } from './components/Icons'
+import { Button } from './components/ui'
 
 function stagePercent(progress: TranscribeProgress | null): number {
   if (!progress) return -1
@@ -23,6 +24,7 @@ export default function App() {
   const [followToken, setFollowToken] = useState(0)
   const [copiedTranscript, setCopiedTranscript] = useState(false)
   const [copiedSummary, setCopiedSummary] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [appVersion, setAppVersion] = useState(window.meetsum?.appVersion ?? '1.0.0')
 
   const {
@@ -198,18 +200,95 @@ export default function App() {
             <div className="flex shrink-0 items-center border-b border-ink-700/60 px-2">
               <TabButton
                 active={tab === 'transcript'}
-                onClick={() => setTab('transcript')}
+                onClick={() => {
+                  setTab('transcript')
+                  setExportOpen(false)
+                }}
                 icon={<WaveIcon className="h-3.5 w-3.5" />}
                 label="Transcript"
                 badge={transcript ? String(transcript.segments.length) : undefined}
               />
               <TabButton
                 active={tab === 'summary'}
-                onClick={() => setTab('summary')}
+                onClick={() => {
+                  setTab('summary')
+                  setExportOpen(false)
+                }}
                 icon={<SparklesIcon className="h-3.5 w-3.5" />}
                 label="AI Summary"
                 accent={Boolean(summary)}
               />
+
+              <div className="ml-auto flex items-center gap-1 pr-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={tab === 'transcript' ? !transcript : !summary}
+                  onClick={() => void (tab === 'transcript' ? handleCopyTranscript() : handleCopySummary())}
+                  icon={
+                    (tab === 'transcript' ? copiedTranscript : copiedSummary) ? (
+                      <CheckIcon className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <CopyIcon className="h-3.5 w-3.5" />
+                    )
+                  }
+                >
+                  {(tab === 'transcript' ? copiedTranscript : copiedSummary) ? 'Copied' : 'Copy'}
+                </Button>
+                <div className="relative">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={tab === 'transcript' ? !transcript : !summary}
+                    onClick={() => setExportOpen((open) => !open)}
+                    icon={<DownloadIcon className="h-3.5 w-3.5" />}
+                  >
+                    Export
+                  </Button>
+                  {exportOpen && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setExportOpen(false)} />
+                      <div className="absolute right-0 top-9 z-40 w-48 overflow-hidden rounded-lg border border-ink-600 bg-ink-850 py-1 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]">
+                        {tab === 'transcript' ? (
+                          <>
+                            <MenuItem
+                              label="Plain text (.txt)"
+                              onClick={() => {
+                                setExportOpen(false)
+                                void exportTranscript('txt')
+                              }}
+                            />
+                            <MenuItem
+                              label="Subtitles (.srt)"
+                              onClick={() => {
+                                setExportOpen(false)
+                                void exportTranscript('srt')
+                              }}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <MenuItem
+                              label="Markdown (.md)"
+                              onClick={() => {
+                                setExportOpen(false)
+                                void exportSummary('md')
+                              }}
+                            />
+                            <MenuItem
+                              label="Plain text (.txt)"
+                              onClick={() => {
+                                setExportOpen(false)
+                                void exportSummary('txt')
+                              }}
+                            />
+                          </>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -221,9 +300,6 @@ export default function App() {
                   playing={isPlaying}
                   followToken={followToken}
                   onSeek={handleSeek}
-                  onCopy={handleCopyTranscript}
-                  onExport={(kind) => void exportTranscript(kind)}
-                  copied={copiedTranscript}
                   onTranscribe={() => void startTranscription()}
                   onCancel={() => void cancelTranscription()}
                   transcribing={transcribing}
@@ -234,9 +310,6 @@ export default function App() {
                 <SummaryPanel
                   summary={summary}
                   busy={summarizing}
-                  copied={copiedSummary}
-                  onCopy={handleCopySummary}
-                  onExport={(kind) => void exportSummary(kind)}
                   onGenerate={() => void startSummary()}
                   onCancel={() => void cancelSummary()}
                   canGenerate={canSummarize}
@@ -282,6 +355,18 @@ export default function App() {
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
+  )
+}
+
+function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="block w-full px-3 py-2 text-left text-[11.5px] text-ink-200 transition-colors duration-150 hover:bg-ink-800 hover:text-ink-100"
+    >
+      {label}
+    </button>
   )
 }
 

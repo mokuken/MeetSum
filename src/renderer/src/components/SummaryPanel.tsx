@@ -1,36 +1,106 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Summary } from '@shared/types'
-import { CheckIcon, CopyIcon, DownloadIcon, LoaderIcon, SparklesIcon, StopIcon } from './Icons'
+import { LoaderIcon, SearchIcon, SparklesIcon, StopIcon, XIcon } from './Icons'
 import { Button } from './ui'
 import { renderMarkdown } from '../lib/markdown'
+import { escapeRegExp } from '../lib/format'
 
 interface SummaryPanelProps {
   summary: Summary | null
   busy: boolean
-  copied: boolean
-  onCopy(): Promise<void>
-  onExport(kind: 'md' | 'txt'): void
   onGenerate(): void
   onCancel(): void
   canGenerate: boolean
   hasTranscript: boolean
 }
 
+function highlightHtml(html: string, query: string, activeIndex: number): { html: string; count: number } {
+  const needle = query.trim()
+  if (!needle) return { html, count: 0 }
+
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const pattern = new RegExp(escapeRegExp(needle), 'gi')
+  const textNodes: Text[] = []
+
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node) {
+    if (node.nodeValue && pattern.test(node.nodeValue)) {
+      textNodes.push(node as Text)
+    }
+    pattern.lastIndex = 0
+    node = walker.nextNode()
+  }
+
+  let count = 0
+  for (const textNode of textNodes) {
+    const value = textNode.nodeValue ?? ''
+    pattern.lastIndex = 0
+    let match: RegExpExecArray | null
+    let last = 0
+    const frag = doc.createDocumentFragment()
+    let replaced = false
+
+    while ((match = pattern.exec(value)) !== null) {
+      const start = match.index
+      const end = start + match[0].length
+      if (end === start) {
+        pattern.lastIndex += 1
+        continue
+      }
+      if (start > last) frag.appendChild(doc.createTextNode(value.slice(last, start)))
+      const mark = doc.createElement('mark')
+      mark.className = count === activeIndex ? 'search-hit search-hit-active' : 'search-hit'
+      mark.setAttribute('data-hit', String(count))
+      mark.textContent = value.slice(start, end)
+      frag.appendChild(mark)
+      count += 1
+      last = end
+      replaced = true
+    }
+
+    if (!replaced) continue
+    if (last < value.length) frag.appendChild(doc.createTextNode(value.slice(last)))
+    textNode.parentNode?.replaceChild(frag, textNode)
+  }
+
+  return { html: doc.body.innerHTML, count }
+}
+
 export function SummaryPanel({
   summary,
   busy,
-  copied,
-  onCopy,
-  onExport,
   onGenerate,
   onCancel,
   canGenerate,
   hasTranscript
 }: SummaryPanelProps) {
-  const [exportOpen, setExportOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [activeMatch, setActiveMatch] = useState(0)
+  const articleRef = useRef<HTMLDivElement | null>(null)
 
   const displayMarkdown = summary?.markdown ?? ''
-  const html = useMemo(() => (displayMarkdown ? renderMarkdown(displayMarkdown) : ''), [displayMarkdown])
+  const renderedHtml = useMemo(() => (displayMarkdown ? renderMarkdown(displayMarkdown) : ''), [displayMarkdown])
+  const highlighted = useMemo(
+    () => highlightHtml(renderedHtml, query, activeMatch),
+    [renderedHtml, query, activeMatch]
+  )
+
+  useEffect(() => {
+    if (!query.trim()) return
+    const root = articleRef.current
+    if (!root) return
+    const el = root.querySelector(`[data-hit="${activeMatch}"]`)
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }, [query, activeMatch, highlighted.html])
+
+  const jump = (direction: 1 | -1): void => {
+    if (highlighted.count === 0) return
+    const next = (activeMatch + direction + highlighted.count) % highlighted.count
+    setActiveMatch(next)
+  }
 
   if (!hasTranscript) {
     return (
@@ -59,7 +129,14 @@ export function SummaryPanel({
           Action Items, Concerns and Next Steps - without inventing anything that was not said.
         </p>
         <div className="mt-4 inline-flex items-center gap-2">
-          <Button variant="primary" size="sm" onClick={onGenerate} loading={busy} disabled={!canGenerate && !busy} icon={<SparklesIcon className="h-4 w-4" />}>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={onGenerate}
+            loading={busy}
+            disabled={!canGenerate && !busy}
+            icon={<SparklesIcon className="h-4 w-4" />}
+          >
             Generate summary
           </Button>
           {busy && (
@@ -74,6 +151,9 @@ export function SummaryPanel({
       </div>
     )
   }
+
+  const matchCount = highlighted.count
+  const safeActive = matchCount === 0 ? 0 : Math.min(activeMatch, matchCount - 1)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -103,63 +183,69 @@ export function SummaryPanel({
           )}
         </div>
 
-
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!summary}
-            onClick={() => void onCopy()}
-            icon={copied ? <CheckIcon className="h-3.5 w-3.5 text-emerald-400" /> : <CopyIcon className="h-3.5 w-3.5" />}
-          >
-            {copied ? 'Copied' : 'Copy'}
-          </Button>
-          <div className="relative">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={!summary}
-              onClick={() => setExportOpen((open) => !open)}
-              icon={<DownloadIcon className="h-3.5 w-3.5" />}
-            >
-              Export
-            </Button>
-            {exportOpen && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setExportOpen(false)} />
-                <div className="absolute right-0 top-9 z-40 w-48 overflow-hidden rounded-lg border border-ink-600 bg-ink-850 py-1 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExportOpen(false)
-                      onExport('md')
-                    }}
-                    className="block w-full px-3 py-2 text-left text-[11.5px] text-ink-200 transition-colors duration-150 hover:bg-ink-800 hover:text-ink-100"
-                  >
-                    Markdown (.md)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExportOpen(false)
-                      onExport('txt')
-                    }}
-                    className="block w-full px-3 py-2 text-left text-[11.5px] text-ink-200 transition-colors duration-150 hover:bg-ink-800 hover:text-ink-100"
-                  >
-                    Plain text (.txt)
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+        <div className="relative ml-auto w-64 shrink-0">
+          <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
+          <input
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActiveMatch(0)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                jump(event.shiftKey ? -1 : 1)
+              }
+              if (event.key === 'Escape') {
+                setQuery('')
+                setActiveMatch(0)
+              }
+            }}
+            placeholder="Search summary..."
+            className="h-8 w-full rounded-md border border-ink-650 bg-ink-850 pl-8 pr-16 text-[11.5px] text-ink-100 transition-colors duration-150 placeholder:text-ink-500 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
+          />
+          {query && (
+            <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+              <span className="mr-1 font-mono text-[9.5px] tabular-nums text-ink-400">
+                {matchCount === 0 ? '0' : `${safeActive + 1}/${matchCount}`}
+              </span>
+              <button
+                type="button"
+                aria-label="Previous match"
+                onClick={() => jump(-1)}
+                className="flex h-6 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
+              >
+                <ChevronUp />
+              </button>
+              <button
+                type="button"
+                aria-label="Next match"
+                onClick={() => jump(1)}
+                className="flex h-6 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
+              >
+                <ChevronDown />
+              </button>
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery('')
+                  setActiveMatch(0)
+                }}
+                className="flex h-6 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
+              >
+                <XIcon className="h-3 w-3" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-
-
       <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
         {displayMarkdown ? (
-          <article className="markdown" dangerouslySetInnerHTML={{ __html: html }} />
+          <div ref={articleRef}>
+            <article className="markdown" dangerouslySetInnerHTML={{ __html: highlighted.html }} />
+          </div>
         ) : (
           <div className="space-y-3">
             <div className="h-3 w-1/3 animate-pulse rounded bg-ink-850" />
@@ -175,9 +261,25 @@ export function SummaryPanel({
 
       {summary && (
         <footer className="border-t border-ink-700/60 px-4 py-2 text-[10px] text-ink-500">
-          <span>Generated locally via OpenCode Â· verify important details against the transcript</span>
+          <span>Generated locally via OpenCode · verify important details against the transcript</span>
         </footer>
       )}
     </div>
+  )
+}
+
+function ChevronUp() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2}>
+      <path d="m6 15 6-6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function ChevronDown() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2}>
+      <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }

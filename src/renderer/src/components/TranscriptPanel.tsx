@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Transcript, TranscriptSegment } from '@shared/types'
-import { CheckIcon, CopyIcon, DownloadIcon, LoaderIcon, SearchIcon, StopIcon, WaveIcon, XIcon } from './Icons'
+import { LoaderIcon, SearchIcon, StopIcon, WaveIcon, XIcon } from './Icons'
 import { Button } from './ui'
 import { escapeRegExp, formatTime } from '../lib/format'
 
@@ -11,9 +11,6 @@ interface TranscriptPanelProps {
   playing: boolean
   followToken: number
   onSeek(ms: number): void
-  onCopy(): Promise<void>
-  onExport(kind: 'txt' | 'srt'): void
-  copied: boolean
   onTranscribe(): void
   onCancel(): void
   transcribing: boolean
@@ -42,9 +39,6 @@ export function TranscriptPanel({
   playing,
   followToken,
   onSeek,
-  onCopy,
-  onExport,
-  copied,
   onTranscribe,
   onCancel,
   transcribing,
@@ -53,7 +47,6 @@ export function TranscriptPanel({
 }: TranscriptPanelProps) {
   const [query, setQuery] = useState('')
   const [activeMatch, setActiveMatch] = useState(0)
-  const [exportOpen, setExportOpen] = useState(false)
   const [autoFollow, setAutoFollow] = useState(true)
   const listRef = useRef<HTMLDivElement | null>(null)
   const programmaticScrollRef = useRef(false)
@@ -188,9 +181,7 @@ export function TranscriptPanel({
         >
           Transcribe audio
         </Button>
-        {!canTranscribe && (
-          <p className="mt-2 text-[10px] text-ink-500">Upload a recording first.</p>
-        )}
+        {!canTranscribe && <p className="mt-2 text-[10px] text-ink-500">Upload a recording first.</p>}
       </div>
     )
   }
@@ -226,21 +217,12 @@ export function TranscriptPanel({
         <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-3 py-2">
           <div className="space-y-0.5">
             {Array.from({ length: 8 }).map((_, index) => (
-              <div
-                key={index}
-                className="flex items-start gap-3 rounded-md border-l-2 border-transparent px-3 py-2"
-              >
+              <div key={index} className="flex items-start gap-3 rounded-md border-l-2 border-transparent px-3 py-2">
                 <div className="mt-[3px] h-2.5 w-10 shrink-0 animate-pulse rounded bg-ink-800/80" />
                 <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-                  <div
-                    className="h-2.5 animate-pulse rounded bg-ink-850/80"
-                    style={{ width: `${88 - (index % 3) * 14}%` }}
-                  />
+                  <div className="h-2.5 animate-pulse rounded bg-ink-850/80" style={{ width: `${88 - (index % 3) * 14}%` }} />
                   {index % 2 === 0 && (
-                    <div
-                      className="h-2.5 animate-pulse rounded bg-ink-850/60"
-                      style={{ width: `${58 - (index % 3) * 10}%` }}
-                    />
+                    <div className="h-2.5 animate-pulse rounded bg-ink-850/60" style={{ width: `${58 - (index % 3) * 10}%` }} />
                   )}
                 </div>
               </div>
@@ -273,7 +255,7 @@ export function TranscriptPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-ink-700/60 px-4 py-2.5">
+      <div className="flex items-center gap-2 border-b border-ink-700/60 px-4 py-2.5">
         <div className="group relative inline-flex">
           <Button
             size="sm"
@@ -300,7 +282,7 @@ export function TranscriptPanel({
           )}
         </div>
 
-        <div className="relative min-w-[150px] flex-1">
+        <div className="relative ml-auto w-64 shrink-0">
           <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
           <input
             value={query}
@@ -350,48 +332,6 @@ export function TranscriptPanel({
             </div>
           )}
         </div>
-
-        <div className="flex items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void onCopy()}
-            icon={copied ? <CheckIcon className="h-3.5 w-3.5 text-emerald-400" /> : <CopyIcon className="h-3.5 w-3.5" />}
-          >
-            {copied ? 'Copied' : 'Copy'}
-          </Button>
-          <div className="relative">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setExportOpen((open) => !open)}
-              icon={<DownloadIcon className="h-3.5 w-3.5" />}
-            >
-              Export
-            </Button>
-            {exportOpen && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setExportOpen(false)} />
-                <div className="absolute right-0 top-9 z-40 w-44 overflow-hidden rounded-lg border border-ink-600 bg-ink-850 py-1 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]">
-                  <MenuItem
-                    label="Plain text (.txt)"
-                    onClick={() => {
-                      setExportOpen(false)
-                      onExport('txt')
-                    }}
-                  />
-                  <MenuItem
-                    label="Subtitles (.srt)"
-                    onClick={() => {
-                      setExportOpen(false)
-                      onExport('srt')
-                    }}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </div>
       </div>
 
       <div ref={listRef} onScroll={handleListScroll} className="min-h-0 flex-1 overflow-y-auto scroll-thin px-3 py-2">
@@ -426,7 +366,7 @@ export function TranscriptPanel({
 
       <footer className="flex items-center justify-between border-t border-ink-700/60 px-4 py-2 text-[10px] text-ink-500">
         <span>
-          {transcript.segments.length} segments · {transcript.language.toUpperCase()} · {transcript.modelId}
+          {transcript.segments.length} segments � {transcript.language.toUpperCase()} � {transcript.modelId}
         </span>
         <span>Click a line to jump to that moment</span>
       </footer>
@@ -475,11 +415,7 @@ const SegmentRow = memo(function SegmentRow({
         </span>
         <span className="min-w-0 flex-1">
           {segment.speaker && (
-            <span
-              className={`mb-0.5 block text-[10px] font-medium ${
-                isActive ? 'text-accent-400' : 'text-ink-400'
-              }`}
-            >
+            <span className={`mb-0.5 block text-[10px] font-medium ${isActive ? 'text-accent-400' : 'text-ink-400'}`}>
               {segment.speaker}
             </span>
           )}
@@ -491,18 +427,6 @@ const SegmentRow = memo(function SegmentRow({
     </li>
   )
 })
-
-function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="block w-full px-3 py-2 text-left text-[11.5px] text-ink-200 transition-colors duration-150 hover:bg-ink-800 hover:text-ink-100"
-    >
-      {label}
-    </button>
-  )
-}
 
 function ChevronUp() {
   return (
