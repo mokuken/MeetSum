@@ -282,7 +282,7 @@ export function TranscriptPanel({
           )}
         </div>
 
-        <div className="relative ml-auto w-64 shrink-0">
+        <div className="relative ml-auto w-80 shrink-0">
           <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
           <input
             value={query}

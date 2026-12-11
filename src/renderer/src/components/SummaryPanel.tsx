@@ -183,7 +183,7 @@ export function SummaryPanel({
           )}
         </div>
 
-        <div className="relative ml-auto w-64 shrink-0">
+        <div className="relative ml-auto w-80 shrink-0">
           <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
           <input
             value={query}
@@ -261,7 +261,7 @@ export function SummaryPanel({
 
       {summary && (
         <footer className="border-t border-ink-700/60 px-4 py-2 text-[10px] text-ink-500">
-          <span>Generated locally via OpenCode · verify important details against the transcript</span>
+          <span>Generated locally via OpenCode ï¿½ verify important details against the transcript</span>
         </footer>
       )}
     </div>
