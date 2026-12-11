@@ -81,13 +81,8 @@ export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
           <WaveIcon className="h-4 w-4 text-accent-400" />
         </div>
         <div className="leading-tight">
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] font-semibold tracking-[-0.012em] text-ink-100">Meetsum</span>
-            <span className="rounded-[4px] border border-ink-700 bg-ink-850 px-1.5 py-px text-[9.5px] font-medium text-ink-400">
-              Local
-            </span>
-          </div>
-          <p className="mt-0.5 text-[10.5px] text-ink-500">Recordings {'->'} transcript {'->'} clear meeting summary</p>
+          <span className="text-[13px] font-semibold tracking-[-0.012em] text-ink-100">Meetsum</span>
+          <p className="mt-0.5 text-[10.5px] text-ink-500">Turn recordings into transcripts and clear summaries</p>
         </div>
       </div>
 
