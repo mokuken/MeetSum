@@ -341,11 +341,14 @@ mark.search-hit {
   background: color-mix(in oklab, var(--color-accent-500) 24%, transparent);
   color: var(--color-paper-50);
   border-radius: 2px;
-  padding: 0 1px;
+  padding: 0;
+  margin: 0;
 }
 mark.search-hit-active {
   background: var(--color-accent-500);
   color: var(--color-ink-950);
+  padding: 0;
+  margin: 0;
 }
 
 /* Indeterminate progress sweep. */
