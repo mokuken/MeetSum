@@ -1,18 +1,17 @@
 import { useMemo, useState } from 'react'
-import type { SummarizeProgress, Summary } from '@shared/types'
-import { CheckIcon, CopyIcon, DownloadIcon, SparklesIcon } from './Icons'
-import { Badge, Button, ProgressBar } from './ui'
+import type { Summary } from '@shared/types'
+import { CheckIcon, CopyIcon, DownloadIcon, LoaderIcon, SparklesIcon, StopIcon } from './Icons'
+import { Button } from './ui'
 import { renderMarkdown } from '../lib/markdown'
-import { formatRelativeDate } from '../lib/format'
 
 interface SummaryPanelProps {
   summary: Summary | null
   busy: boolean
-  progress: SummarizeProgress | null
   copied: boolean
   onCopy(): Promise<void>
   onExport(kind: 'md' | 'txt'): void
   onGenerate(): void
+  onCancel(): void
   canGenerate: boolean
   hasTranscript: boolean
 }
@@ -20,11 +19,11 @@ interface SummaryPanelProps {
 export function SummaryPanel({
   summary,
   busy,
-  progress,
   copied,
   onCopy,
   onExport,
   onGenerate,
+  onCancel,
   canGenerate,
   hasTranscript
 }: SummaryPanelProps) {
@@ -54,14 +53,21 @@ export function SummaryPanel({
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-accent-500/25 bg-accent-500/[0.07] text-accent-400">
           <SparklesIcon className="h-5 w-5" />
         </div>
-        <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">Ready to summarise</h3>
+        <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">Summarise transcript</h3>
         <p className="mt-2 max-w-sm text-[11.5px] leading-relaxed text-ink-400">
           OpenCode will read the transcript and produce Meeting Overview, Participants, Discussion Points, Decisions,
           Action Items, Concerns and Next Steps - without inventing anything that was not said.
         </p>
-        <Button className="mt-4" variant="primary" size="sm" onClick={onGenerate} disabled={!canGenerate} icon={<SparklesIcon className="h-4 w-4" />}>
-          Generate summary
-        </Button>
+        <div className="mt-4 inline-flex items-center gap-2">
+          <Button variant="primary" size="sm" onClick={onGenerate} loading={busy} disabled={!canGenerate && !busy} icon={<SparklesIcon className="h-4 w-4" />}>
+            Generate summary
+          </Button>
+          {busy && (
+            <Button variant="danger" size="sm" onClick={onCancel} icon={<StopIcon className="h-3.5 w-3.5" />}>
+              Cancel
+            </Button>
+          )}
+        </div>
         {!canGenerate && (
           <p className="mt-2 text-[10px] text-amber-300/80">Set up the OpenCode runtime in Settings first.</p>
         )}
@@ -72,20 +78,31 @@ export function SummaryPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b border-ink-700/60 px-4 py-2.5">
-        {summary ? (
-          <>
-            <Badge tone="accent">
-              <SparklesIcon className="h-3 w-3" />
-              {summary.model}
-            </Badge>
-            <span className="text-[10px] text-ink-500">{formatRelativeDate(summary.createdAt)}</span>
-          </>
-        ) : (
-          <Badge tone="accent">
-            <SparklesIcon className="h-3 w-3 animate-pulse" />
-            Generating...
-          </Badge>
-        )}
+        <div className="group relative inline-flex">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onGenerate}
+            disabled={busy || !canGenerate}
+            progressIndeterminate={busy}
+          >
+            <span className={busy ? 'inline-flex items-center gap-1.5 group-hover:invisible' : 'inline-flex items-center gap-1.5'}>
+              {busy ? <LoaderIcon className="h-3.5 w-3.5 animate-spin" /> : <SparklesIcon className="h-3.5 w-3.5" />}
+              <span>{busy ? 'Summarising...' : summary ? 'Regenerate' : 'Generate summary'}</span>
+            </span>
+          </Button>
+          {busy && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="absolute inset-0 z-10 inline-flex items-center justify-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 text-[11.5px] font-medium text-red-300 opacity-0 transition-opacity duration-150 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 group-hover:opacity-100"
+            >
+              <StopIcon className="h-3 w-3" />
+              Cancel
+            </button>
+          )}
+        </div>
+
 
         <div className="ml-auto flex items-center gap-1">
           <Button
@@ -138,15 +155,7 @@ export function SummaryPanel({
         </div>
       </div>
 
-      {busy && (
-        <div className="border-b border-ink-700/60 px-4 py-2.5">
-          <div className="mb-2 flex items-center justify-between text-[10.5px] text-ink-400">
-            <span>{progress?.message ?? 'Waiting for OpenCode...'}</span>
-            <span className="text-ink-500">This can take a minute</span>
-          </div>
-          <ProgressBar percent={-1} indeterminate />
-        </div>
-      )}
+
 
       <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
         {displayMarkdown ? (
@@ -165,16 +174,8 @@ export function SummaryPanel({
       </div>
 
       {summary && (
-        <footer className="flex items-center justify-between border-t border-ink-700/60 px-4 py-2 text-[10px] text-ink-500">
+        <footer className="border-t border-ink-700/60 px-4 py-2 text-[10px] text-ink-500">
           <span>Generated locally via OpenCode · verify important details against the transcript</span>
-          <button
-            type="button"
-            onClick={onGenerate}
-            disabled={busy || !canGenerate}
-            className="text-[10px] font-medium text-accent-400 transition-colors hover:text-accent-300 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Regenerate
-          </button>
         </footer>
       )}
     </div>

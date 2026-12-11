@@ -28,6 +28,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: Size
   loading?: boolean
   icon?: ReactNode
+  /** 0-100. When set (or indeterminate), renders a progress fill behind the label. */
+  progress?: number
+  progressIndeterminate?: boolean
 }
 
 export function Button({
@@ -38,16 +41,41 @@ export function Button({
   children,
   className = '',
   disabled,
+  progress,
+  progressIndeterminate = false,
   ...rest
 }: ButtonProps) {
+  const showProgress = progress !== undefined || progressIndeterminate
+  const clamped = Math.max(0, Math.min(100, progress ?? 0))
+  const fill =
+    variant === 'primary'
+      ? 'bg-ink-950/12'
+      : variant === 'danger'
+        ? 'bg-red-400/15'
+        : 'bg-accent-500/18'
+
   return (
     <button
-      className={`inline-flex select-none items-center justify-center font-medium tracking-[-0.005em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`relative overflow-hidden inline-flex select-none items-center justify-center font-medium tracking-[-0.005em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       disabled={disabled || loading}
       {...rest}
     >
-      {loading ? <LoaderIcon className="h-3.5 w-3.5 animate-spin" /> : icon}
-      {children}
+      {showProgress && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+          {progressIndeterminate ? (
+            <span className={`progress-sweep absolute inset-y-0 left-0 w-full ${fill}`} />
+          ) : (
+            <span
+              className={`absolute inset-y-0 left-0 transition-[width] duration-300 ease-out ${fill}`}
+              style={{ width: `${clamped}%` }}
+            />
+          )}
+        </span>
+      )}
+      <span className="relative inline-flex items-center gap-[inherit]">
+        {loading ? <LoaderIcon className="h-3.5 w-3.5 animate-spin" /> : icon}
+        {children}
+      </span>
     </button>
   )
 }

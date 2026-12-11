@@ -1,13 +1,12 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Transcript, TranscriptSegment } from '@shared/types'
-import { CheckIcon, CopyIcon, DownloadIcon, SearchIcon, WaveIcon, XIcon } from './Icons'
-import { Button, ProgressBar } from './ui'
+import { CheckIcon, CopyIcon, DownloadIcon, LoaderIcon, SearchIcon, StopIcon, WaveIcon, XIcon } from './Icons'
+import { Button } from './ui'
 import { escapeRegExp, formatTime } from '../lib/format'
 
 interface TranscriptPanelProps {
   transcript: Transcript | null
   notes: string[]
-  busy: boolean
   currentMs: number
   playing: boolean
   followToken: number
@@ -15,6 +14,11 @@ interface TranscriptPanelProps {
   onCopy(): Promise<void>
   onExport(kind: 'txt' | 'srt'): void
   copied: boolean
+  onTranscribe(): void
+  onCancel(): void
+  transcribing: boolean
+  canTranscribe: boolean
+  progressPercent: number
 }
 
 function highlight(text: string, query: string, active: boolean): ReactNode {
@@ -34,14 +38,18 @@ function highlight(text: string, query: string, active: boolean): ReactNode {
 export function TranscriptPanel({
   transcript,
   notes,
-  busy,
   currentMs,
   playing,
   followToken,
   onSeek,
   onCopy,
   onExport,
-  copied
+  copied,
+  onTranscribe,
+  onCancel,
+  transcribing,
+  canTranscribe,
+  progressPercent
 }: TranscriptPanelProps) {
   const [query, setQuery] = useState('')
   const [activeMatch, setActiveMatch] = useState(0)
@@ -124,7 +132,7 @@ export function TranscriptPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSegment, autoFollow, playing])
 
-  if (!transcript) {
+  if (!transcript && !transcribing) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-10 text-center">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-ink-700 bg-ink-850 text-ink-400">
@@ -132,9 +140,77 @@ export function TranscriptPanel({
         </div>
         <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">No transcript yet</h3>
         <p className="mt-2 max-w-xs text-[11.5px] leading-relaxed text-ink-400">
-          Upload a recording and choose <span className="text-ink-200">Transcribe</span>. Audio is processed entirely on
-          this computer with Whisper - no upload required.
+          Upload a recording, then transcribe it. Audio is processed entirely on this computer with Whisper - no upload required.
         </p>
+        <Button
+          className="mt-4"
+          variant="primary"
+          size="md"
+          onClick={onTranscribe}
+          disabled={!canTranscribe}
+          icon={<WaveIcon className="h-4 w-4" />}
+        >
+          Transcribe audio
+        </Button>
+        {!canTranscribe && (
+          <p className="mt-2 text-[10px] text-ink-500">Upload a recording first.</p>
+        )}
+      </div>
+    )
+  }
+
+  if (!transcript) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex items-center gap-2 border-b border-ink-700/60 px-4 py-2.5">
+          <div className="group relative inline-flex">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onTranscribe}
+              disabled={transcribing}
+              progress={Math.max(0, progressPercent)}
+              progressIndeterminate={progressPercent < 0}
+            >
+              <span className="inline-flex items-center gap-1.5 group-hover:invisible">
+                <LoaderIcon className="h-3.5 w-3.5 animate-spin" />
+                <span>{`Transcribing${progressPercent >= 0 ? ` ${progressPercent}%` : '...'}`}</span>
+              </span>
+            </Button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="absolute inset-0 z-10 inline-flex items-center justify-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 text-[11.5px] font-medium text-red-300 opacity-0 transition-opacity duration-150 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 group-hover:opacity-100"
+            >
+              <StopIcon className="h-3 w-3" />
+              Cancel
+            </button>
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-3 py-2">
+          <div className="space-y-0.5">
+            {Array.from({ length: 8 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex items-start gap-3 rounded-md border-l-2 border-transparent px-3 py-2"
+              >
+                <div className="mt-[3px] h-2.5 w-10 shrink-0 animate-pulse rounded bg-ink-800/80" />
+                <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+                  <div
+                    className="h-2.5 animate-pulse rounded bg-ink-850/80"
+                    style={{ width: `${88 - (index % 3) * 14}%` }}
+                  />
+                  {index % 2 === 0 && (
+                    <div
+                      className="h-2.5 animate-pulse rounded bg-ink-850/60"
+                      style={{ width: `${58 - (index % 3) * 10}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     )
   }
@@ -169,6 +245,32 @@ export function TranscriptPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-700/60 px-4 py-2.5">
+        <div className="group relative inline-flex">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onTranscribe}
+            disabled={transcribing || !canTranscribe}
+            progress={transcribing ? Math.max(0, progressPercent) : undefined}
+            progressIndeterminate={transcribing && progressPercent < 0}
+          >
+            <span className={transcribing ? 'inline-flex items-center gap-1.5 group-hover:invisible' : 'inline-flex items-center gap-1.5'}>
+              {transcribing ? <LoaderIcon className="h-3.5 w-3.5 animate-spin" /> : <WaveIcon className="h-3.5 w-3.5" />}
+              <span>{transcribing ? `Transcribing${progressPercent >= 0 ? ` ${progressPercent}%` : '...'}` : 'Re-transcribe'}</span>
+            </span>
+          </Button>
+          {transcribing && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="absolute inset-0 z-10 inline-flex items-center justify-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 text-[11.5px] font-medium text-red-300 opacity-0 transition-opacity duration-150 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 group-hover:opacity-100"
+            >
+              <StopIcon className="h-3 w-3" />
+              Cancel
+            </button>
+          )}
+        </div>
+
         <div className="relative min-w-[150px] flex-1">
           <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
           <input
@@ -262,8 +364,6 @@ export function TranscriptPanel({
           </div>
         </div>
       </div>
-
-      {busy && <ProgressBar percent={-1} indeterminate className="mx-4 mt-2" />}
 
       <div ref={listRef} onScroll={handleListScroll} className="min-h-0 flex-1 overflow-y-auto scroll-thin px-3 py-2">
         {notes.length > 0 && (

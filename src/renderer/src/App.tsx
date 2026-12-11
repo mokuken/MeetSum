@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getWhisperModel, type TranscribeProgress } from '@shared/types'
+import type { TranscribeProgress } from '@shared/types'
 import { useWorkflow } from './hooks/useWorkflow'
 import { Header } from './components/Header'
 import { VideoPanel, type VideoHandle } from './components/VideoPanel'
@@ -7,9 +7,7 @@ import { TranscriptPanel } from './components/TranscriptPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { ErrorBanner, ToastStack } from './components/Feedback'
-import { Button, ProgressBar } from './components/ui'
-import { SparklesIcon, StopIcon, WaveIcon } from './components/Icons'
-import { formatBytes } from './lib/format'
+import { SparklesIcon, WaveIcon } from './components/Icons'
 
 function stagePercent(progress: TranscribeProgress | null): number {
   if (!progress) return -1
@@ -48,7 +46,6 @@ export default function App() {
     transcribing,
     transcribeProgress,
     summarizing,
-    summarizeProgress,
     error,
     setError,
     toasts,
@@ -96,8 +93,6 @@ export default function App() {
     )
   }
 
-  const model = getWhisperModel(settings.modelId)
-  const whisperReady = whisper?.engine === 'present' && whisper?.model === 'present'
   const running = transcribing || summarizing
 
   const handleCopyTranscript = async (): Promise<void> => {
@@ -196,103 +191,7 @@ export default function App() {
               disabled={transcribing}
             />
 
-            <section className="rounded-xl border border-ink-700/70 bg-ink-900 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.025)]">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Button
-                  size="lg"
-                  variant="primary"
-                  onClick={() => void startTranscription()}
-                  loading={transcribing}
-                  disabled={!video || running}
-                  icon={!transcribing ? <WaveIcon className="h-4 w-4" /> : undefined}
-                >
-                  {transcribing ? 'Transcribing...' : transcript ? 'Re-transcribe' : 'Transcribe audio'}
-                </Button>
 
-                <Button
-                  size="lg"
-                  variant="secondary"
-                  onClick={() => void startSummary()}
-                  loading={summarizing}
-                  disabled={!transcript || running}
-                  icon={!summarizing ? <SparklesIcon className="h-4 w-4" /> : undefined}
-                >
-                  {summarizing ? 'Summarising...' : summary ? 'Regenerate summary' : 'Generate summary'}
-                </Button>
-
-                <div className="ml-auto flex items-center gap-2 text-[10.5px] text-ink-400">
-                  {whisperReady ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                      {model.label} model ready
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSettingsOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded text-accent-400 transition-colors hover:text-accent-300"
-                    >
-                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                      Set up {model.label} ({formatBytes(model.size)})
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {running && (
-                <div className="mt-3 rounded-lg border border-ink-700/60 bg-ink-850/40 px-3 py-2.5">
-                  <div className="mb-2 flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="relative flex h-2 w-2 shrink-0">
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent-400 opacity-50" />
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-accent-500" />
-                      </span>
-                      <p className="truncate text-[11px] text-ink-200">
-                        {summarizing
-                          ? (summarizeProgress?.message ?? 'Summarising...')
-                          : (transcribeProgress?.message ?? 'Working...')}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {transcribing && stagePercent(transcribeProgress) >= 0 && (
-                        <span className="font-mono text-[10.5px] tabular-nums text-ink-400">
-                          {stagePercent(transcribeProgress)}%
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void (summarizing ? cancelSummary() : cancelTranscription())}
-                        className="inline-flex h-6 items-center gap-1 rounded-[5px] border border-ink-600 bg-ink-800 px-2 text-[10.5px] text-ink-300 transition-colors duration-150 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
-                      >
-                        <StopIcon className="h-2.5 w-2.5" />
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                  {summarizing ? (
-                    <ProgressBar percent={-1} indeterminate />
-                  ) : (
-                    <ProgressBar percent={Math.max(0, stagePercent(transcribeProgress))} />
-                  )}
-                </div>
-              )}
-
-              {!running && !video && (
-                <p className="mt-2 px-1 text-[10.5px] text-ink-500">
-                  Upload a recording to enable transcription. Audio is extracted locally and never uploaded.
-                </p>
-              )}
-              {!running && video && !transcript && (
-                <p className="mt-2 px-1 text-[10.5px] text-ink-500">
-                  Ready when you are - transcription starts only when you press the button.
-                </p>
-              )}
-              {!running && transcript && !summary && (
-                <p className="mt-2 px-1 text-[10.5px] text-ink-500">
-                  Transcript is ready. Generate a structured summary with OpenCode.
-                </p>
-              )}
-            </section>
           </div>
 
           <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-ink-700/70 bg-ink-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),0_24px_60px_-48px_rgba(0,0,0,0.9)]">
@@ -318,7 +217,6 @@ export default function App() {
                 <TranscriptPanel
                   transcript={transcript}
                   notes={notes}
-                  busy={transcribing}
                   currentMs={currentMs}
                   playing={isPlaying}
                   followToken={followToken}
@@ -326,16 +224,21 @@ export default function App() {
                   onCopy={handleCopyTranscript}
                   onExport={(kind) => void exportTranscript(kind)}
                   copied={copiedTranscript}
+                  onTranscribe={() => void startTranscription()}
+                  onCancel={() => void cancelTranscription()}
+                  transcribing={transcribing}
+                  canTranscribe={Boolean(video) && !running}
+                  progressPercent={stagePercent(transcribeProgress)}
                 />
               ) : (
                 <SummaryPanel
                   summary={summary}
                   busy={summarizing}
-                  progress={summarizeProgress}
                   copied={copiedSummary}
                   onCopy={handleCopySummary}
                   onExport={(kind) => void exportSummary(kind)}
                   onGenerate={() => void startSummary()}
+                  onCancel={() => void cancelSummary()}
                   canGenerate={canSummarize}
                   hasTranscript={Boolean(transcript)}
                 />
