@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
-import { open, stat } from 'node:fs/promises'
+import { open, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { Errors, UserFacingError } from './errors'
@@ -49,6 +49,18 @@ export interface AudioInfo {
   sampleRate: number
   /** Duration reported by the extracted audio, ms */
   durationMs: number
+  /**
+   * Offset (ms) of the audio stream start relative to the container timeline.
+   * Added to transcript timestamps so they line up with video playback when the
+   * source audio stream does not start at time 0.
+   */
+  startOffsetMs: number
+  /**
+   * Leading silence skipped before transcription (ms). Whisper was started at
+   * this offset to avoid hallucinations on silent intros; timestamps are shifted
+   * by this amount as well.
+   */
+  leadingSilenceMs: number
 }
 
 export interface ExtractOptions {
@@ -67,6 +79,10 @@ export interface ExtractOptions {
 export async function extractAudio(options: ExtractOptions): Promise<AudioInfo> {
   const ffmpeg = resolveFfmpegPath()
   const durationMs = Math.max(options.durationMs, 0)
+
+  // Detect an audio-stream start offset (common when audio doesn't start at 0:00).
+  // We keep this separate from extraction so a probe failure never blocks transcription.
+  const startOffsetMs = await detectAudioStartOffsetMs(ffmpeg, options.videoPath)
 
   const args = [
     '-hide_banner',
@@ -114,9 +130,149 @@ export async function extractAudio(options: ExtractOptions): Promise<AudioInfo> 
   const info = await stat(options.outputPath).catch(() => null)
   if (!info || info.size === 0) throw Errors.audioHasNoSound()
 
-  const header = await readWavHeader(options.outputPath)
+  let header = await readWavHeader(options.outputPath)
+  let leadingSilenceMs = await detectLeadingSilenceMs(ffmpeg, options.outputPath)
+  if (leadingSilenceMs > 0) {
+    const trimmed = await trimAudioStart(ffmpeg, options.outputPath, leadingSilenceMs)
+    if (trimmed) {
+      // Duration changed after trim; refresh header.
+      header = await readWavHeader(options.outputPath)
+    } else {
+      // If trimming fails, don't lie about the offset.
+      leadingSilenceMs = 0
+    }
+  }
   options.onProgress?.(100)
-  return { path: options.outputPath, ...header }
+  return { path: options.outputPath, startOffsetMs, leadingSilenceMs, ...header }
+}
+
+/**
+ * Detects the selected audio stream's start_time (seconds) relative to the
+ * container timeline. When audio begins after video (common with meeting
+ * recordings), whisper timestamps start at 0 for the extracted audio, so we
+ * shift them by this offset to align with the video.
+ *
+ * Uses `ffmpeg -i` metadata (bundled) rather than ffprobe to avoid extra deps.
+ */
+async function detectAudioStartOffsetMs(ffmpeg: string, videoPath: string): Promise<number> {
+  try {
+    const result = await runProcess(ffmpeg, ['-hide_banner', '-i', videoPath], {
+      timeoutMs: 30_000
+    })
+    const text = `${result.stdout}\n${result.stderr}`
+
+    // Prefer the start_time on the first audio stream line.
+    // Example: "Stream #0:1(und): Audio: aac (LC), 48000 Hz, stereo, fltp, start 20.020000, ..."
+    const audioLine = text.match(/Stream\s+#\S+.*?Audio:.*$/mi)?.[0]
+    const lineToScan = audioLine ?? text
+
+    // "start 20.020000" or "start_time: 20.020000"
+    const match = lineToScan.match(/\bstart(?:_time)?[=:\s]+(-?\d+(?:\.\d+)?)/i)
+    if (!match) return 0
+    const seconds = Number(match[1])
+    if (!Number.isFinite(seconds) || seconds <= 0.05) return 0
+    // Guard against bogus values (e.g. container weirdness) that would ruin sync.
+    if (seconds > 12 * 60 * 60) return 0
+    return Math.round(seconds * 1000)
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Detects a long leading silence in the extracted audio so we can skip it during
+ * transcription. This prevents Whisper hallucinations on silent intros (a common
+ * cause of "phantom" early transcript text and apparent timestamp drift).
+ *
+ * Conservative by design: only skips when silence is clearly long, and keeps
+ * padding so we don't clip the first spoken word.
+ */
+async function detectLeadingSilenceMs(ffmpeg: string, audioPath: string): Promise<number> {
+  try {
+    const result = await runProcess(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-nostdin',
+        '-i', audioPath,
+        '-af', 'silencedetect=noise=-30dB:d=1',
+        '-f', 'null',
+        '-'
+      ],
+      { timeoutMs: 10 * 60 * 1000 }
+    )
+    const text = `${result.stdout}\n${result.stderr}`
+
+    // We only care about silence that starts at (or essentially at) the beginning.
+    const startMatch = text.match(/silence_start:\s*(-?\d+(?:\.\d+)?)/i)
+    if (!startMatch) return 0
+    const startSeconds = Number(startMatch[1])
+    if (!Number.isFinite(startSeconds) || startSeconds > 1) return 0
+
+    const endMatch = text.match(/silence_end:\s*(\d+(?:\.\d+)?)/i)
+    if (!endMatch) return 0
+    const endSeconds = Number(endMatch[1])
+    if (!Number.isFinite(endSeconds) || endSeconds < 3) return 0
+
+    // Keep a small safety margin before the detected end of silence.
+    const skipSeconds = Math.max(0, endSeconds - 0.5)
+    // Cap to avoid pathological skips.
+    if (skipSeconds > 6 * 60 * 60) return 0
+    return Math.round(skipSeconds * 1000)
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Trims leading audio so Whisper never "hears" long silent intros (which can
+ * trigger hallucinated text like "Thank you."). The trimmed amount is added
+ * back to transcript timestamps.
+ */
+async function trimAudioStart(ffmpeg: string, audioPath: string, skipMs: number): Promise<boolean> {
+  if (!Number.isFinite(skipMs) || skipMs <= 0) return false
+  const seconds = (skipMs / 1000).toFixed(3)
+  const tmpPath = audioPath.replace(/\.wav$/i, '.trim.wav')
+  try {
+    const result = await runProcess(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-ss', seconds,
+        '-i', audioPath,
+        '-acodec', 'pcm_s16le',
+        '-ar', '16000',
+        tmpPath
+      ],
+      { timeoutMs: 30 * 60 * 1000 }
+    )
+    if (result.cancelled || result.code !== 0) {
+      await rmSafe(tmpPath)
+      return false
+    }
+    const info = await stat(tmpPath).catch(() => null)
+    if (!info || info.size === 0) {
+      await rmSafe(tmpPath)
+      return false
+    }
+    // Replace original with trimmed version.
+    await rmSafe(audioPath)
+    await rename(tmpPath, audioPath)
+    return true
+  } catch {
+    await rmSafe(tmpPath)
+    return false
+  }
+}
+
+async function rmSafe(path: string): Promise<void> {
+  try {
+    await rm(path, { force: true })
+  } catch {
+    // ignore
+  }
 }
 
 /**

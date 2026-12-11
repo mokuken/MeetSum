@@ -105,6 +105,7 @@ export class TranscriptionService {
         '-of', jsonBase,
         '-pp',
         '-np',
+        '-sns',
         '--language', normaliseLanguage(request.settings.language),
         '-t', String(recommendedThreads())
       ]
@@ -165,7 +166,7 @@ export class TranscriptionService {
       }
 
       const raw = JSON.parse(await readFile(jsonPath, 'utf8')) as WhisperJson
-      const segments = normaliseSegments(raw)
+      const segments = normaliseSegments(raw, audio.startOffsetMs + audio.leadingSilenceMs)
       if (segments.length === 0) throw Errors.transcriptionEmpty()
 
       const language = raw.result?.language || (request.settings.language === 'auto' ? 'unknown' : request.settings.language)
@@ -195,14 +196,15 @@ export class TranscriptionService {
   }
 }
 
-export function normaliseSegments(raw: WhisperJson): TranscriptSegment[] {
+export function normaliseSegments(raw: WhisperJson, startOffsetMs = 0): TranscriptSegment[] {
   const items = raw.transcription ?? []
   const segments: TranscriptSegment[] = []
+  const offsetMs = Number.isFinite(startOffsetMs) && startOffsetMs > 0 ? Math.round(startOffsetMs) : 0
   items.forEach((item, index) => {
     const text = (item.text ?? '').replace(/\s+/g, ' ').trim()
     if (!text) return
-    const startMs = Math.max(0, item.offsets?.from ?? 0)
-    const endMs = Math.max(startMs, item.offsets?.to ?? startMs)
+    const startMs = Math.max(0, (item.offsets?.from ?? 0) + offsetMs)
+    const endMs = Math.max(startMs, (item.offsets?.to ?? startMs) + offsetMs)
     const speaker = normaliseSpeaker(item.speaker)
     segments.push({
       id: index + 1,
