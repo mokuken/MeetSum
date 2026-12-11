@@ -91,16 +91,52 @@ export function TranscriptPanel({
     }
   }, [])
 
-  const doScrollToActive = (behavior: ScrollBehavior): void => {
-    if (!activeSegment) return
-    const el = document.getElementById(`segment-${activeSegment}`)
-    if (!el) return
+  useEffect(() => {
+    const container = listRef.current
+    if (!container) return
+    const clearProgrammaticScroll = (): void => {
+      if (programmaticScrollTimerRef.current) {
+        window.clearTimeout(programmaticScrollTimerRef.current)
+        programmaticScrollTimerRef.current = null
+      }
+      programmaticScrollRef.current = false
+    }
+    const onUserScrollIntent = (): void => {
+      if (!programmaticScrollRef.current) return
+      clearProgrammaticScroll()
+      setAutoFollow(false)
+    }
+    container.addEventListener('scrollend', clearProgrammaticScroll)
+    container.addEventListener('wheel', onUserScrollIntent, { passive: true })
+    container.addEventListener('touchstart', onUserScrollIntent, { passive: true })
+    return () => {
+      container.removeEventListener('scrollend', clearProgrammaticScroll)
+      container.removeEventListener('wheel', onUserScrollIntent)
+      container.removeEventListener('touchstart', onUserScrollIntent)
+    }
+  }, [transcript])
+
+  const markProgrammaticScroll = (behavior: ScrollBehavior): void => {
     programmaticScrollRef.current = true
-    el.scrollIntoView({ block: 'center', behavior })
     if (programmaticScrollTimerRef.current) window.clearTimeout(programmaticScrollTimerRef.current)
+    // Fallback in case scrollend doesn't fire; smooth scrolling can exceed 120ms.
+    const fallbackMs = behavior === 'smooth' ? 800 : 150
     programmaticScrollTimerRef.current = window.setTimeout(() => {
       programmaticScrollRef.current = false
-    }, 120)
+      programmaticScrollTimerRef.current = null
+    }, fallbackMs)
+  }
+
+  const scrollSegmentIntoView = (id: string | number, behavior: ScrollBehavior): void => {
+    const el = document.getElementById(`segment-${id}`)
+    if (!el) return
+    markProgrammaticScroll(behavior)
+    el.scrollIntoView({ block: 'center', behavior })
+  }
+
+  const doScrollToActive = (behavior: ScrollBehavior): void => {
+    if (!activeSegment) return
+    scrollSegmentIntoView(activeSegment, behavior)
   }
 
   // Resume playback or explicit seek/click: re-enable follow and snap to current timestamp.
@@ -119,7 +155,7 @@ export function TranscriptPanel({
     if (followToken === 0 || !listRef.current) return
     // Defer to let activeSegment update from currentMs first.
     const id = window.requestAnimationFrame(() => {
-      doScrollToActive(playing ? 'auto' : 'smooth')
+      doScrollToActive('smooth')
     })
     return () => window.cancelAnimationFrame(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,7 +164,7 @@ export function TranscriptPanel({
   // Realtime follow during playback only.
   useEffect(() => {
     if (!playing || !autoFollow || !listRef.current) return
-    doScrollToActive('auto')
+    doScrollToActive('smooth')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSegment, autoFollow, playing])
 
@@ -216,14 +252,7 @@ export function TranscriptPanel({
   }
 
   const scrollToSegment = (id: string | number, behavior: ScrollBehavior = 'smooth'): void => {
-    const el = document.getElementById(`segment-${id}`)
-    if (!el) return
-    programmaticScrollRef.current = true
-    el.scrollIntoView({ block: 'center', behavior })
-    if (programmaticScrollTimerRef.current) window.clearTimeout(programmaticScrollTimerRef.current)
-    programmaticScrollTimerRef.current = window.setTimeout(() => {
-      programmaticScrollRef.current = false
-    }, 250)
+    scrollSegmentIntoView(id, behavior)
   }
 
   const jump = (direction: 1 | -1): void => {
