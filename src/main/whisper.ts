@@ -331,22 +331,6 @@ export class WhisperEngine {
     await rm(target, { force: true }).catch(() => undefined)
     return info?.isFile() ? info.size : 0
   }
-
-  /** Removes every downloaded model file, leaving the transcription engine in place. */
-  async removeModels(): Promise<void> {
-    const entries = await readdir(this.paths.modelsDir).catch(() => [] as string[])
-    for (const entry of entries) {
-      if (entry.startsWith('ggml-')) {
-        await rm(join(this.paths.modelsDir, entry), { force: true }).catch(() => undefined)
-      }
-    }
-  }
-
-  /** Removes the engine and every downloaded model. */
-  async removeAll(): Promise<void> {
-    await rm(this.paths.whisperDir, { recursive: true, force: true }).catch(() => undefined)
-    await this.removeModels()
-  }
 }
 
 async function mkdirSafe(path: string): Promise<void> {

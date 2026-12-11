@@ -51,7 +51,7 @@ export class OpenCodeRuntime {
   }
 
   /** Environment for every CLI invocation (stable config + telemetry off). */
-  private environment(): NodeJS.ProcessEnv {
+  environment(): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       OPENCODE_DISABLE_AUTOUPDATE: '1',
@@ -265,11 +265,5 @@ export class OpenCodeRuntime {
     await writeFile(scriptPath, script, 'utf8')
     const { shell } = await import('electron')
     await shell.openPath(scriptPath)
-  }
-
-  /** Removes the runtime binary and its cache artefacts. */
-  async removeAll(): Promise<void> {
-    await rm(this.paths.opencodeDir, { recursive: true, force: true }).catch(() => undefined)
-    await rm(join(this.paths.cacheDir, `opencode-${OPENCODE_RELEASE.version}.zip`), { force: true }).catch(() => undefined)
   }
 }

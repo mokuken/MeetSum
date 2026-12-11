@@ -1,4 +1,4 @@
-﻿import { app, BrowserWindow, dialog, protocol, Menu, shell } from 'electron'
+﻿import { app, BrowserWindow, dialog, protocol, Menu, shell, session as electronSession } from 'electron'
 import { join } from 'node:path'
 import { AppPaths } from './paths'
 import { SettingsStore } from './settings'
@@ -53,6 +53,16 @@ if (!singleInstance) {
   app.whenReady().then(() => {
     paths.ensure()
 
+    // The app only needs clipboard writes (Copy buttons). Deny everything else
+    // so the renderer can never request camera, mic, geolocation, etc.
+    const allowedPermissions = new Set(['clipboard-sanitized-write'])
+    electronSession.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) =>
+      callback(allowedPermissions.has(permission))
+    )
+    electronSession.defaultSession.setPermissionCheckHandler((_webContents, permission) =>
+      allowedPermissions.has(permission)
+    )
+
     // Auto-install bundled Whisper engines (CPU/GPU) so both are ready without manual setup.
     void (async () => {
       for (const device of ['cpu', 'gpu'] as const) {
@@ -64,11 +74,13 @@ if (!singleInstance) {
       }
     })()
 
-    protocol.handle('meetsum-media', (request) => handleMediaRequest(request))
-
-    registerIpc(
+    const mediaGuard = registerIpc(
       { paths, settings, whisper, opencode, transcription, summarizer, session },
       () => mainWindow
+    )
+
+    protocol.handle('meetsum-media', (request) =>
+      handleMediaRequest(request, (filePath) => mediaGuard.isAllowedMediaPath(filePath))
     )
 
     createWindow()

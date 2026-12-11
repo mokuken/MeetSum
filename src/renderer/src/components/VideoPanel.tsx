@@ -83,8 +83,16 @@ export const VideoPanel = forwardRef<VideoHandle, VideoPanelProps>(function Vide
   useEffect(() => {
     setLoadError(false)
     setCurrentMs(0)
+    setDurationMs(0)
     setPlaying(false)
   }, [mediaUrl])
+
+  useEffect(() => {
+    const el = videoRef.current
+    if (!el) return
+    el.volume = volume
+    el.muted = muted
+  }, [mediaUrl, muted, volume])
 
   const togglePlay = useCallback(() => {
     const el = videoRef.current

@@ -1,6 +1,6 @@
 import { ipcMain, dialog, shell, BrowserWindow, app } from 'electron'
 import { stat } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { basename, extname, join, normalize, resolve } from 'node:path'
 import {
   IPC,
   getWhisperModel,
@@ -56,39 +56,82 @@ async function guarded<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-export function registerIpc(services: Services, getWindow: () => BrowserWindow | null): void {
+export function registerIpc(
+  services: Services,
+  getWindow: () => BrowserWindow | null
+): { isAllowedMediaPath(filePath: string): boolean } {
   const { paths, settings, whisper, opencode, transcription, summarizer, session } = services
 
   /** Only videos explicitly chosen by the user may be opened by the renderer. */
   let chosenVideo: VideoInfo | null = null
+  const allowedMediaPaths = new Set<string>()
+
+  function rememberAllowedVideo(filePath: string): void {
+    allowedMediaPaths.clear()
+    allowedMediaPaths.add(normalize(resolve(filePath)))
+  }
+
+  function isAllowedMediaPath(filePath: string): boolean {
+    const normalized = normalize(resolve(filePath))
+    if (chosenVideo && normalize(resolve(chosenVideo.path)) === normalized) return true
+    return allowedMediaPaths.has(normalized)
+  }
+
+  function isWithinDir(target: string, dir: string): boolean {
+    const resolvedTarget = normalize(resolve(target)).toLowerCase()
+    const resolvedDir = normalize(resolve(dir)).toLowerCase()
+    return resolvedTarget === resolvedDir || resolvedTarget.startsWith(`${resolvedDir}\\`)
+  }
+
+  /** Only the app's own main frame may invoke privileged IPC handlers. */
+  function isTrustedSender(event: Electron.IpcMainInvokeEvent): boolean {
+    const window = getWindow()
+    if (!window || window.isDestroyed()) return false
+    return event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type IpcHandler = (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown
+  const register = ipcMain.handle.bind(ipcMain)
+  const handle = (channel: string, handler: IpcHandler): void => {
+    register(channel, (event, ...args) => {
+      if (!isTrustedSender(event)) {
+        throw new UserFacingError(
+          'UNTRUSTED_SENDER',
+          'The request was blocked because it did not come from the app window.'
+        )
+      }
+      return handler(event, ...args)
+    })
+  }
 
   let transcribeController: AbortController | null = null
   let summarizeController: AbortController | null = null
 
   /* -------------------------------- window -------------------------------- */
 
-  ipcMain.handle(IPC.windowMinimize, () => {
+  handle(IPC.windowMinimize, () => {
     getWindow()?.minimize()
   })
 
-  ipcMain.handle(IPC.windowToggleMaximize, () => {
+  handle(IPC.windowToggleMaximize, () => {
     const window = getWindow()
     if (!window) return
     if (window.isMaximized()) window.unmaximize()
     else window.maximize()
   })
 
-  ipcMain.handle(IPC.windowClose, () => {
+  handle(IPC.windowClose, () => {
     getWindow()?.close()
   })
 
-  ipcMain.handle(IPC.windowIsMaximized, () => {
+  handle(IPC.windowIsMaximized, () => {
     return getWindow()?.isMaximized() ?? false
   })
 
   /* ----------------------------- media / video ----------------------------- */
 
-  ipcMain.handle(IPC.pickVideo, () =>
+  handle(IPC.pickVideo, () =>
     guarded(async () => {
       const options: Electron.OpenDialogOptions = {
         title: 'Choose a meeting recording',
@@ -113,11 +156,12 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
         durationMs: 0,
         extension: getExtension(filePath)
       }
+      rememberAllowedVideo(filePath)
       return chosenVideo
     })
   )
 
-  ipcMain.handle(IPC.acceptVideo, (_event, filePath: string) =>
+  handle(IPC.acceptVideo, (_event, filePath: string) =>
     guarded(async () => {
       if (typeof filePath !== 'string' || !filePath) {
         throw Errors.videoMissing(String(filePath))
@@ -133,41 +177,42 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
         durationMs: 0,
         extension: getExtension(filePath)
       }
+      rememberAllowedVideo(filePath)
       return chosenVideo
     })
   )
 
-  ipcMain.handle(IPC.openPath, async (_event, target: string) => {
+  handle(IPC.openPath, async (_event, target: string) => {
     if (typeof target !== 'string' || !target) return
-    if (chosenVideo && target === chosenVideo.path) {
+    if (chosenVideo && normalize(resolve(target)) === normalize(resolve(chosenVideo.path))) {
       await shell.openPath(target)
     }
   })
 
-  ipcMain.handle(IPC.revealPath, async (_event, target: string) => {
+  handle(IPC.revealPath, async (_event, target: string) => {
     if (typeof target !== 'string' || !target) return
-    if (chosenVideo && target === chosenVideo.path) {
+    if (chosenVideo && normalize(resolve(target)) === normalize(resolve(chosenVideo.path))) {
       shell.showItemInFolder(target)
-    } else if (target.startsWith(paths.baseDir)) {
+    } else if (isWithinDir(target, paths.baseDir)) {
       shell.showItemInFolder(target)
     }
   })
 
   /* -------------------------------- settings -------------------------------- */
 
-  ipcMain.handle(IPC.getSettings, () => settings.load())
-  ipcMain.handle(IPC.saveSettings, (_event, next: AppSettings) => settings.save(next))
+  handle(IPC.getSettings, () => settings.load())
+  handle(IPC.saveSettings, (_event, next: AppSettings) => settings.save(next))
 
   /* --------------------------------- runtimes -------------------------------- */
 
-  ipcMain.handle(IPC.whisperStatus, async () => {
+  handle(IPC.whisperStatus, async () => {
     const current = await settings.load()
     return whisper.status(current.modelId, current.transcriptionDevice)
   })
 
-  ipcMain.handle(IPC.whisperDevices, () => guarded(() => whisper.listVulkanDevices()))
+  handle(IPC.whisperDevices, () => guarded(() => whisper.listVulkanDevices()))
 
-  ipcMain.handle(IPC.whisperInstall, () =>
+  handle(IPC.whisperInstall, () =>
     guarded(async () => {
       const current = await settings.load()
       const controller = new AbortController()
@@ -184,9 +229,9 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     })
   )
 
-  ipcMain.handle(IPC.opencodeStatus, () => opencode.status())
+  handle(IPC.opencodeStatus, () => opencode.status())
 
-  ipcMain.handle(IPC.opencodeInstall, () =>
+  handle(IPC.opencodeInstall, () =>
     guarded(async () => {
       const emit = channelFor(getWindow(), IPC.opencodeInstallProgress)
       await opencode.ensureInstalled((event) => emit(event))
@@ -194,17 +239,17 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     })
   )
 
-  ipcMain.handle(IPC.opencodeAuth, () => opencode.status())
-  ipcMain.handle(IPC.opencodeModels, () => opencode.listFreeModels())
-  ipcMain.handle(IPC.opencodeTerminal, () => guarded(async () => {
+  handle(IPC.opencodeAuth, () => opencode.status())
+  handle(IPC.opencodeModels, () => opencode.listFreeModels())
+  handle(IPC.opencodeTerminal, () => guarded(async () => {
     await opencode.launchAuthSetup()
     return null
   }))
-  ipcMain.handle(IPC.opencodeRuntimeDir, () => paths.opencodeDir)
+  handle(IPC.opencodeRuntimeDir, () => paths.opencodeDir)
 
   /* ------------------------------- transcription ------------------------------ */
 
-  ipcMain.handle(IPC.transcribe, (_event, videoPath: string, durationMs: number) =>
+  handle(IPC.transcribe, (_event, videoPath: string, durationMs: number) =>
     guarded(async (): Promise<TranscriptionOutcome> => {
       if (!chosenVideo || chosenVideo.path !== videoPath) {
         throw new UserFacingError('VIDEO_NOT_SELECTED', 'Choose a recording before transcribing.')
@@ -259,13 +304,13 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     })
   )
 
-  ipcMain.handle(IPC.transcribeCancel, () => {
+  handle(IPC.transcribeCancel, () => {
     transcribeController?.abort()
   })
 
   /* -------------------------------- summarise ------------------------------- */
 
-  ipcMain.handle(IPC.summarize, (_event, transcript: Transcript) =>
+  handle(IPC.summarize, (_event, transcript: Transcript) =>
     guarded(async (): Promise<Summary> => {
       if (!transcript || !Array.isArray(transcript.segments) || transcript.segments.length === 0) {
         throw new UserFacingError('TRANSCRIPT_MISSING', 'There is no transcript to summarise yet.', {
@@ -286,10 +331,11 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
           (progress: SummarizeProgress) => emit(progress),
           controller.signal
         )
+        const existing = await session.load()
         await session.save({
-          video: chosenVideo,
+          video: chosenVideo ?? existing?.video ?? null,
           transcript,
-          notes: [],
+          notes: existing?.notes ?? [],
           summary
         })
         return summary
@@ -306,20 +352,28 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     })
   )
 
-  ipcMain.handle(IPC.summarizeCancel, () => {
+  handle(IPC.summarizeCancel, () => {
     summarizeController?.abort()
   })
 
-  ipcMain.handle(IPC.loadSession, async () => {
+  handle(IPC.loadSession, async () => {
     const snapshot = await session.load()
-    if (snapshot?.video) chosenVideo = snapshot.video
+    if (snapshot?.video) {
+      chosenVideo = snapshot.video
+      rememberAllowedVideo(snapshot.video.path)
+    }
     return snapshot
   })
-  ipcMain.handle(IPC.clearSession, () => session.clear())
+
+  handle(IPC.clearSession, async () => {
+    chosenVideo = null
+    allowedMediaPaths.clear()
+    await session.clear()
+  })
 
   /* --------------------------------- exports -------------------------------- */
 
-  ipcMain.handle(IPC.exportFile, (_event, request: ExportRequest) =>
+  handle(IPC.exportFile, (_event, request: ExportRequest) =>
     guarded(async () => {
       if (!request || typeof request.content !== 'string' || !request.kind) {
         throw new UserFacingError('EXPORT_INVALID', 'There is nothing to export.')
@@ -354,7 +408,9 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
 
   /* --------------------------------- storage -------------------------------- */
 
-  ipcMain.handle(IPC.storageInfo, async () => {
+  handle(IPC.appVersion, () => app.getVersion())
+
+  handle(IPC.storageInfo, async () => {
     const { directorySize } = await import('./storage')
     return {
       baseDir: paths.baseDir,
@@ -364,8 +420,15 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     }
   })
 
-  ipcMain.handle(IPC.cleanupTemp, () =>
+  handle(IPC.cleanupTemp, () =>
     guarded(async () => {
+      if (transcribeController || summarizeController) {
+        throw new UserFacingError(
+          'JOB_RUNNING',
+          'Cannot clean temporary files while transcription or summarization is running.',
+          { hint: 'Wait for the current job to finish, or cancel it first.' }
+        )
+      }
       const { directorySize, emptyDirectory } = await import('./storage')
       const before = await directorySize(paths.tempDir)
       await emptyDirectory(paths.tempDir)
@@ -374,17 +437,22 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     })
   )
 
-  ipcMain.handle(IPC.deleteModel, (_event, modelId: string) =>
+  handle(IPC.deleteModel, (_event, modelId: string) =>
     guarded(async () => {
       if (typeof modelId !== 'string' || !modelId) {
         throw new UserFacingError('INVALID_MODEL', 'Choose a Whisper model to delete.')
+      }
+      if (transcribeController || summarizeController) {
+        throw new UserFacingError(
+          'JOB_RUNNING',
+          'Cannot delete a Whisper model while transcription or summarization is running.',
+          { hint: 'Wait for the current job to finish, or cancel it first.' }
+        )
       }
       const removedBytes = await whisper.removeModel(modelId)
       return { removedBytes }
     })
   )
-
-  void session
 
   /* ------------------------------- exports util ----------------------------- */
 
@@ -392,4 +460,6 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
     const base = basename(String(value || 'export')).replace(extname(String(value || '')), '')
     return (base || 'export').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 120)
   }
+
+  return { isAllowedMediaPath }
 }

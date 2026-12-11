@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWhisperModel, type TranscribeProgress } from '@shared/types'
 import { useWorkflow } from './hooks/useWorkflow'
 import { Header } from './components/Header'
@@ -11,8 +11,6 @@ import { Button, ProgressBar } from './components/ui'
 import { SparklesIcon, StopIcon, WaveIcon } from './components/Icons'
 import { formatBytes } from './lib/format'
 
-const APP_VERSION = '1.0.0'
-
 function stagePercent(progress: TranscribeProgress | null): number {
   if (!progress) return -1
   return progress.percent
@@ -22,10 +20,12 @@ export default function App() {
   const workflow = useWorkflow()
   const videoRef = useRef<VideoHandle | null>(null)
   const [currentMs, setCurrentMs] = useState(0)
+  const lastTimeUiUpdateRef = useRef(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const [followToken, setFollowToken] = useState(0)
   const [copiedTranscript, setCopiedTranscript] = useState(false)
   const [copiedSummary, setCopiedSummary] = useState(false)
+  const [appVersion, setAppVersion] = useState(window.meetsum?.appVersion ?? '1.0.0')
 
   const {
     video,
@@ -99,7 +99,6 @@ export default function App() {
   const model = getWhisperModel(settings.modelId)
   const whisperReady = whisper?.engine === 'present' && whisper?.model === 'present'
   const running = transcribing || summarizing
-  void summarizing
 
   const handleCopyTranscript = async (): Promise<void> => {
     await copyTranscript()
@@ -112,6 +111,23 @@ export default function App() {
     setCopiedSummary(true)
     window.setTimeout(() => setCopiedSummary(false), 1800)
   }
+
+  const handleSeek = useCallback((ms: number) => {
+    videoRef.current?.seek(ms)
+    lastTimeUiUpdateRef.current = performance.now()
+    setCurrentMs(ms)
+    setFollowToken((n) => n + 1)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void window.meetsum.getAppVersion().then((version) => {
+      if (!cancelled && version) setAppVersion(version)
+    }).catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     const isEditableTarget = (target: EventTarget | null): boolean => {
@@ -152,12 +168,27 @@ export default function App() {
               mediaUrl={mediaUrl}
               onPick={() => void pickVideo()}
               onDuration={onDuration}
-              onTime={setCurrentMs}
+              onTime={(ms) => {
+                const now = performance.now()
+                // Throttle transcript-follow updates during playback to reduce full-app rerenders.
+                if (now - lastTimeUiUpdateRef.current < 250) return
+                lastTimeUiUpdateRef.current = now
+                setCurrentMs(ms)
+              }}
               onPlaybackChange={(playing) => {
                 setIsPlaying(playing)
-                if (playing) setFollowToken((n) => n + 1)
+                if (playing) {
+                  lastTimeUiUpdateRef.current = 0
+                  setFollowToken((n) => n + 1)
+                } else {
+                  // Flush latest position when playback pauses/ends.
+                  const ms = videoRef.current?.currentTimeMs() ?? 0
+                  lastTimeUiUpdateRef.current = performance.now()
+                  setCurrentMs(ms)
+                }
               }}
               onUserSeek={(ms) => {
+                lastTimeUiUpdateRef.current = performance.now()
                 setCurrentMs(ms)
                 setFollowToken((n) => n + 1)
               }}
@@ -291,11 +322,7 @@ export default function App() {
                   currentMs={currentMs}
                   playing={isPlaying}
                   followToken={followToken}
-                  onSeek={(ms) => {
-                    videoRef.current?.seek(ms)
-                    setCurrentMs(ms)
-                    setFollowToken((n) => n + 1)
-                  }}
+                  onSeek={handleSeek}
                   onCopy={handleCopyTranscript}
                   onExport={(kind) => void exportTranscript(kind)}
                   copied={copiedTranscript}
@@ -337,7 +364,7 @@ export default function App() {
         opencodeInstallMessage={opencodeInstallMessage}
         opencodeInstallProgress={opencodeInstallProgress}
         checkingProvider={checkingProvider}
-        appVersion={APP_VERSION}
+        appVersion={appVersion}
         onInstallWhisper={() => void installWhisper()}
         onInstallOpenCode={() => void installOpenCode()}
         onConfigureProvider={() => void configureProvider()}

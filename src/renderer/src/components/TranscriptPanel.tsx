@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Transcript } from '@shared/types'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Transcript, TranscriptSegment } from '@shared/types'
 import { CheckIcon, CopyIcon, DownloadIcon, SearchIcon, WaveIcon, XIcon } from './Icons'
 import { Button, ProgressBar } from './ui'
 import { escapeRegExp, formatTime } from '../lib/format'
@@ -164,6 +164,7 @@ export function TranscriptPanel({
   }
 
   const visibleMatches = matches.length > 0 ? new Set(matches) : null
+  const activeMatchId = matches.length > 0 ? matches[Math.min(activeMatch, matches.length - 1)] : null
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -279,49 +280,17 @@ export function TranscriptPanel({
           </div>
         ) : (
           <ul className="space-y-0.5">
-            {transcript.segments.map((segment) => {
-              const isActive = segment.id === activeSegment
-              const isSearchActive = visibleMatches?.has(segment.id)
-              return (
-                <li key={segment.id} id={`segment-${segment.id}`}>
-                  <button
-                    type="button"
-                    onClick={() => onSeek(segment.startMs)}
-                    className={`group flex w-full items-start gap-3 rounded-md border-l-2 px-3 py-2 text-left transition-colors duration-150 ${
-                      isActive
-                        ? 'border-accent-500 bg-accent-500/[0.06]'
-                        : isSearchActive
-                          ? 'border-amber-500/50 bg-amber-500/[0.035] hover:bg-ink-850/70'
-                          : 'border-transparent hover:border-ink-600 hover:bg-ink-850/60'
-                    }`}
-                  >
-                    <span
-                      className={`mt-[3px] w-10 shrink-0 text-right font-mono text-[10px] tabular-nums ${
-                        isActive ? 'text-accent-400' : 'text-ink-500'
-                      }`}
-                    >
-                      {formatTime(segment.startMs)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      {segment.speaker && (
-                        <span
-                          className={`mb-0.5 block text-[10px] font-medium ${
-                            isActive ? 'text-accent-400' : 'text-ink-400'
-                          }`}
-                        >
-                          {segment.speaker}
-                        </span>
-                      )}
-                      <span
-                        className={`text-[12.5px] leading-[1.65] ${isActive ? 'text-ink-100' : 'text-ink-200'}`}
-                      >
-                        {highlight(segment.text, query.trim(), isActive)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
+            {transcript.segments.map((segment) => (
+              <SegmentRow
+                key={segment.id}
+                segment={segment}
+                isActive={segment.id === activeSegment}
+                isSearchMatch={visibleMatches?.has(segment.id) ?? false}
+                isSearchActive={segment.id === activeMatchId}
+                query={query.trim()}
+                onSeek={onSeek}
+              />
+            ))}
           </ul>
         )}
       </div>
@@ -335,6 +304,64 @@ export function TranscriptPanel({
     </div>
   )
 }
+
+interface SegmentRowProps {
+  segment: TranscriptSegment
+  isActive: boolean
+  isSearchMatch: boolean
+  isSearchActive: boolean
+  query: string
+  onSeek(ms: number): void
+}
+
+const SegmentRow = memo(function SegmentRow({
+  segment,
+  isActive,
+  isSearchMatch,
+  isSearchActive,
+  query,
+  onSeek
+}: SegmentRowProps) {
+  return (
+    <li id={`segment-${segment.id}`}>
+      <button
+        type="button"
+        onClick={() => onSeek(segment.startMs)}
+        className={`group flex w-full items-start gap-3 rounded-md border-l-2 px-3 py-2 text-left transition-colors duration-150 ${
+          isActive
+            ? 'border-accent-500 bg-accent-500/[0.06]'
+            : isSearchActive
+              ? 'border-amber-400 bg-amber-500/[0.08]'
+              : isSearchMatch
+                ? 'border-amber-500/50 bg-amber-500/[0.035] hover:bg-ink-850/70'
+                : 'border-transparent hover:border-ink-600 hover:bg-ink-850/60'
+        }`}
+      >
+        <span
+          className={`mt-[3px] w-10 shrink-0 text-right font-mono text-[10px] tabular-nums ${
+            isActive ? 'text-accent-400' : isSearchActive ? 'text-amber-300' : 'text-ink-500'
+          }`}
+        >
+          {formatTime(segment.startMs)}
+        </span>
+        <span className="min-w-0 flex-1">
+          {segment.speaker && (
+            <span
+              className={`mb-0.5 block text-[10px] font-medium ${
+                isActive ? 'text-accent-400' : 'text-ink-400'
+              }`}
+            >
+              {segment.speaker}
+            </span>
+          )}
+          <span className={`text-[12.5px] leading-[1.65] ${isActive ? 'text-ink-100' : 'text-ink-200'}`}>
+            {highlight(segment.text, query, isSearchActive)}
+          </span>
+        </span>
+      </button>
+    </li>
+  )
+})
 
 function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
   return (

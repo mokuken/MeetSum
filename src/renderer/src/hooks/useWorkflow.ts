@@ -15,6 +15,7 @@ import type {
   WhisperRuntimeStatus
 } from '@shared/types'
 import { DEFAULT_SETTINGS, getWhisperModel, OPENCODE_FREE_MODELS } from '@shared/types'
+import { transcriptToPlainText, transcriptToSrt } from '@shared/format'
 import { copyToClipboard, formatBytes } from '../lib/format'
 import { toMediaUrl } from '../lib/media'
 
@@ -31,38 +32,6 @@ interface Toast {
   id: number
   tone: 'info' | 'success' | 'error'
   message: string
-}
-
-function transcriptPlainText(transcript: Transcript): string {
-  return transcript.segments
-    .map((segment) => {
-      const total = Math.floor(segment.startMs / 1000)
-      const h = Math.floor(total / 3600)
-      const m = Math.floor((total % 3600) / 60)
-      const s = total % 60
-      const pad = (v: number): string => String(v).padStart(2, '0')
-      const stamp = h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
-      const speaker = segment.speaker ? ` ${segment.speaker}:` : ''
-      return `[${stamp}]${speaker} ${segment.text}`
-    })
-    .join('\n')
-}
-
-function transcriptSrt(transcript: Transcript): string {
-  const pad = (value: number, size = 2): string => String(value).padStart(size, '0')
-  const stamp = (ms: number): string => {
-    const total = Math.max(0, Math.round(ms))
-    const h = Math.floor(total / 3_600_000)
-    const m = Math.floor((total % 3_600_000) / 60_000)
-    const s = Math.floor((total % 60_000) / 1000)
-    return `${pad(h)}:${pad(m)}:${pad(s)},${pad(total % 1000, 3)}`
-  }
-  return transcript.segments
-    .map((segment, index) => {
-      const suffix = segment.speaker ? ` (${segment.speaker})` : ''
-      return `${index + 1}\n${stamp(segment.startMs)} --> ${stamp(segment.endMs)}\n${segment.text}${suffix}\n`
-    })
-    .join('\n')
 }
 
 /** Strips the most common Markdown syntax for the plain-text summary export. */
@@ -119,7 +88,7 @@ export function useWorkflow() {
   const [notice, setNotice] = useState<string | null>(null)
 
   const toastId = useRef(0)
-  const timers = useRef<number[]>([])
+  const timers = useRef<Set<number>>(new Set())
   const currentVideoRef = useRef<VideoInfo | null>(null)
   currentVideoRef.current = video
 
@@ -127,9 +96,10 @@ export function useWorkflow() {
     const id = ++toastId.current
     setToasts((current) => [...current, { id, tone, message }])
     const timer = window.setTimeout(() => {
+      timers.current.delete(timer)
       setToasts((current) => current.filter((toast) => toast.id !== id))
     }, 4200) as unknown as number
-    timers.current.push(timer)
+    timers.current.add(timer)
   }, [])
 
   const refreshWhisper = useCallback(async () => {
@@ -147,14 +117,6 @@ export function useWorkflow() {
     setVulkanDevices([])
     return []
   }, [api])
-
-  const refreshOpenCode = useCallback(async () => {
-    const status = await api.getOpenCodeStatus()
-    setOpencode(status)
-    return status
-  }, [api])
-
-  void refreshOpenCode
 
   const refreshOpenCodeModels = useCallback(async () => {
     if (typeof api.listOpenCodeModels !== 'function') return
@@ -211,8 +173,10 @@ export function useWorkflow() {
   }, [api])
 
   useEffect(() => {
+    const activeTimers = timers.current
     return () => {
-      timers.current.forEach((timer) => window.clearTimeout(timer))
+      activeTimers.forEach((timer) => window.clearTimeout(timer))
+      activeTimers.clear()
     }
   }, [])
 
@@ -220,31 +184,40 @@ export function useWorkflow() {
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const [loadedSettings, status, opencodeStatus, snapshot] = await Promise.all([
-        api.getSettings(),
-        api.getWhisperStatus(),
-        api.getOpenCodeStatus(),
-        api.loadSession()
-      ])
-      if (cancelled) return
-      setSettings(loadedSettings)
-      setWhisper(status)
-      setOpencode(opencodeStatus)
-      if (snapshot) {
-        if (snapshot.video) setVideo(snapshot.video)
-        if (snapshot.transcript) setTranscript(snapshot.transcript)
-        if (snapshot.summary) {
-          setSummary(snapshot.summary)
-          setTab('summary')
+      try {
+        const [loadedSettings, status, opencodeStatus, snapshot] = await Promise.all([
+          api.getSettings(),
+          api.getWhisperStatus(),
+          api.getOpenCodeStatus(),
+          api.loadSession()
+        ])
+        if (cancelled) return
+        setSettings(loadedSettings)
+        setWhisper(status)
+        setOpencode(opencodeStatus)
+        if (snapshot) {
+          if (snapshot.video) setVideo(snapshot.video)
+          if (snapshot.transcript) setTranscript(snapshot.transcript)
+          if (snapshot.summary) {
+            setSummary(snapshot.summary)
+            setTab('summary')
+          }
+          if (snapshot.notes?.length) setNotes(snapshot.notes)
         }
-        if (snapshot.notes?.length) setNotes(snapshot.notes)
+        if (loadedSettings.transcriptionDevice === 'gpu') {
+          void refreshVulkanDevices()
+        } else {
+          setVulkanDevices([])
+        }
+        void refreshStorage()
+      } catch (error) {
+        if (cancelled) return
+        setError({
+          code: 'INIT_FAILED',
+          message: 'Could not load the app state.',
+          detail: error instanceof Error ? error.message : String(error)
+        })
       }
-      if (loadedSettings.transcriptionDevice === 'gpu') {
-        void refreshVulkanDevices()
-      } else {
-        setVulkanDevices([])
-      }
-      void refreshStorage()
     })()
     return () => {
       cancelled = true
@@ -321,9 +294,7 @@ export function useWorkflow() {
       setSettingsOpen(true)
       const deviceLabel = settings.transcriptionDevice === 'gpu' ? 'GPU (Vulkan)' : 'CPU'
       setNotice(
-        settings.transcriptionDevice === 'gpu'
-          ? `Set up the bundled ${deviceLabel} Whisper engine and download the ${selected.label} model (${formatBytes(selected.size)}) to start transcribing.`
-          : `Set up the bundled ${deviceLabel} Whisper engine and download the ${selected.label} model (${formatBytes(selected.size)}) to start transcribing.`
+        `Set up the bundled ${deviceLabel} Whisper engine and download the ${selected.label} model (${formatBytes(selected.size)}) to start transcribing.`
       )
       pushToast('Set up the transcription engine first', 'info')
       return false
@@ -348,6 +319,7 @@ export function useWorkflow() {
     if (!result.ok) {
       setTranscribing(false)
       if (result.error.code === 'CANCELLED') {
+        setTranscribeProgress({ stage: 'cancelled', percent: -1, message: 'Transcription cancelled.' })
         pushToast('Transcription cancelled', 'info')
       } else {
         setError(result.error)
@@ -371,10 +343,7 @@ export function useWorkflow() {
 
   const cancelTranscription = useCallback(async () => {
     await api.cancelTranscribe()
-    setTranscribing(false)
-    setTranscribeProgress({ stage: 'cancelled', percent: -1, message: 'Transcription cancelled.' })
-    pushToast('Transcription cancelled', 'info')
-  }, [api, pushToast])
+  }, [api])
 
   const canSummarize =
     !!transcript && !transcribing && !summarizing && opencode?.state === 'present'
@@ -399,6 +368,7 @@ export function useWorkflow() {
     if (!result.ok) {
       setSummarizing(false)
       if (result.error.code === 'CANCELLED') {
+        setSummarizeProgress({ stage: 'cancelled', message: 'Summary cancelled.' })
         pushToast('Summary cancelled', 'info')
       } else {
         setError(result.error)
@@ -413,14 +383,11 @@ export function useWorkflow() {
 
   const cancelSummary = useCallback(async () => {
     await api.cancelSummarize()
-    setSummarizing(false)
-    setSummarizeProgress({ stage: 'cancelled', message: 'Summary cancelled.' })
-    pushToast('Summary cancelled', 'info')
-  }, [api, pushToast])
+  }, [api])
 
   const copyTranscript = useCallback(async () => {
     if (!transcript) return
-    const ok = await copyToClipboard(transcriptPlainText(transcript))
+    const ok = await copyToClipboard(transcriptToPlainText(transcript))
     pushToast(ok ? 'Transcript copied to clipboard' : 'Could not copy transcript', ok ? 'success' : 'error')
   }, [transcript, pushToast])
 
@@ -437,7 +404,7 @@ export function useWorkflow() {
       const result = await api.exportFile({
         kind: kind === 'txt' ? 'transcript-txt' : 'transcript-srt',
         suggestedName: `${base} - transcript`,
-        content: kind === 'txt' ? transcriptPlainText(transcript) : transcriptSrt(transcript)
+        content: kind === 'txt' ? transcriptToPlainText(transcript) : transcriptToSrt(transcript)
       })
       if (!result.ok) {
         setError(result.error)
@@ -472,19 +439,6 @@ export function useWorkflow() {
       setSettings(next)
       await api.saveSettings(next)
       const status = await refreshWhisper()
-      // If model changed, reflect missing state immediately for the selected model.
-      if (patch.modelId && status.modelId !== next.modelId) {
-        const model = getWhisperModel(next.modelId)
-        setWhisper({
-          engine: status.engine,
-          engineVersion: status.engineVersion,
-          device: next.transcriptionDevice,
-          modelId: next.modelId,
-          model: 'missing',
-          modelBytes: 0,
-          modelSize: model.size
-        })
-      }
       // If device changed, status was refreshed from main for that device; keep UX clear.
       if (patch.transcriptionDevice && status.engine !== 'present') {
         const deviceLabel = next.transcriptionDevice === 'gpu' ? 'GPU (Vulkan)' : 'CPU'

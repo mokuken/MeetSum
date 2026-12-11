@@ -439,6 +439,7 @@ export interface AppError {
 export interface ElectronAPI {
   platform: string
   appVersion: string
+  getAppVersion(): Promise<string>
 
   pickVideo(): Promise<Result<VideoInfo | null>>
   acceptVideo(filePath: string): Promise<Result<VideoInfo>>
@@ -519,6 +520,7 @@ export const IPC = {
   deleteModel: 'storage:delete-model',
   storageInfo: 'storage:info',
   opencodeRuntimeDir: 'opencode:runtime-dir',
+  appVersion: 'app:version',
   windowMinimize: 'window:minimize',
   windowToggleMaximize: 'window:toggle-maximize',
   windowClose: 'window:close',

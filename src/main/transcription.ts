@@ -1,5 +1,5 @@
 import { readFile, rm, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { cpus } from 'node:os'
 import type { AppSettings, DownloadProgress, TranscribeProgress, Transcript, TranscriptSegment } from '../shared/types'
 import { getWhisperModel } from '../shared/types'
@@ -232,51 +232,8 @@ function normaliseLanguage(language: string): string {
 export function recommendedThreads(): number {
   try {
     const logical = cpus().length
-    return Math.max(2, Math.min(8, Math.floor(logical * 0.75)))
+    return Math.max(1, Math.min(8, Math.floor(logical * 0.75)))
   } catch {
     return 4
   }
-}
-
-export function transcriptToPlainText(transcript: Transcript, options?: { includeSpeakers?: boolean }): string {
-  return transcript.segments
-    .map((segment) => {
-      const stamp = formatTimestamp(segment.startMs)
-      const speaker = options?.includeSpeakers !== false && segment.speaker ? ` ${segment.speaker}:` : ''
-      return `[${stamp}]${speaker} ${segment.text}`
-    })
-    .join('\n')
-}
-
-export function formatTimestamp(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`
-}
-
-export function transcriptToSrt(transcript: Transcript): string {
-  const pad = (value: number, size = 2): string => String(value).padStart(size, '0')
-  const stamp = (ms: number): string => {
-    const total = Math.max(0, Math.round(ms))
-    const hours = Math.floor(total / 3_600_000)
-    const minutes = Math.floor((total % 3_600_000) / 60_000)
-    const seconds = Math.floor((total % 60_000) / 1000)
-    const millis = total % 1000
-    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)},${pad(millis, 3)}`
-  }
-  return transcript.segments
-    .map((segment, index) => {
-      const speaker = segment.speaker ? ` (${segment.speaker})` : ''
-      return `${index + 1}\n${stamp(segment.startMs)} --> ${stamp(segment.endMs)}\n${segment.text}${speaker}\n`
-    })
-    .join('\n')
-}
-
-export function deriveTranscriptFileName(videoPath: string): string {
-  const name = basename(videoPath)
-  const dot = name.lastIndexOf('.')
-  return (dot > 0 ? name.slice(0, dot) : name) + ' - transcript'
 }

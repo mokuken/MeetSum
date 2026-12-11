@@ -81,13 +81,15 @@ export function runProcess(exe: string, args: string[], options: RunOptions = {}
     const append = (target: 'stdout' | 'stderr', chunk: Buffer): void => {
       const text = chunk.toString('utf8')
       if (target === 'stdout') {
+        options.onStdout?.(text)
         if (stdout.length < maxBuffer) {
-          stdout += text
-          options.onStdout?.(text)
+          stdout += text.slice(0, maxBuffer - stdout.length)
         }
-      } else if (stderr.length < maxBuffer) {
-        stderr += text
+      } else {
         options.onStderr?.(text)
+        if (stderr.length < maxBuffer) {
+          stderr += text.slice(0, maxBuffer - stderr.length)
+        }
       }
     }
 

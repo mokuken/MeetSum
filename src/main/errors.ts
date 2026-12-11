@@ -55,11 +55,6 @@ export const Errors = {
     new UserFacingError('AUDIO_EMPTY', 'The recording does not appear to contain any audio.', {
       hint: 'Verify the video is not muted or missing its audio track.'
     }),
-  whisperUnavailable: (detail?: string) =>
-    new UserFacingError('WHISPER_ENGINE_MISSING', 'The Whisper transcription engine is not installed yet.', {
-      detail,
-      hint: 'Open Settings and click "Set up transcription" to download it (about 40 MB).'
-    }),
   modelDownloadFailed: (model: string, detail?: string) =>
     new UserFacingError('MODEL_DOWNLOAD_FAILED', `Could not download the ${model} transcription model.`, {
       detail,
@@ -94,9 +89,5 @@ export const Errors = {
     new UserFacingError('INSUFFICIENT_RESOURCES', 'The system is running low on memory.', {
       detail,
       hint: 'Close other applications or choose a smaller transcription model.'
-    }),
-  unsupportedPlatform: () =>
-    new UserFacingError('UNSUPPORTED_PLATFORM', 'This build only supports Windows x64.', {
-      hint: 'Build a matching runtime distribution for your platform.'
     })
 }

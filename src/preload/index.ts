@@ -18,6 +18,7 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 const api: ElectronAPI = {
   platform: process.platform,
   appVersion: process.env.npm_package_version ?? '1.0.0',
+  getAppVersion: () => ipcRenderer.invoke(IPC.appVersion),
 
   pickVideo: () => ipcRenderer.invoke(IPC.pickVideo),
   acceptVideo: (filePath: string) => ipcRenderer.invoke(IPC.acceptVideo, filePath),

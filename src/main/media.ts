@@ -27,7 +27,10 @@ const MEDIA_EXTENSIONS = /\.(mp4|mkv|mov|webm|avi|m4v|mpeg|mpg|wmv|flv|ts)$/i
  * makes the player non-seekable (slider and transcript timestamps snap to 0).
  * So we implement ranges ourselves and stream the requested slice from disk.
  */
-export async function handleMediaRequest(request: Request): Promise<Response> {
+export async function handleMediaRequest(
+  request: Request,
+  isAllowed: (filePath: string) => boolean = () => false
+): Promise<Response> {
   try {
     const url = new URL(request.url)
     const raw = decodeURIComponent(url.pathname)
@@ -35,6 +38,9 @@ export async function handleMediaRequest(request: Request): Promise<Response> {
     const filePath = normalize(raw.replace(/^\/+/, ''))
     if (!MEDIA_EXTENSIONS.test(filePath)) {
       return new Response('Unsupported media type', { status: 403 })
+    }
+    if (!isAllowed(filePath)) {
+      return new Response('Forbidden', { status: 403 })
     }
 
     const info = await stat(filePath).catch(() => null)

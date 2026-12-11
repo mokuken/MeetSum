@@ -5,7 +5,7 @@ import { Errors, UserFacingError } from './errors'
 import type { OpenCodeRuntime } from './opencode-runtime'
 import type { AppPaths } from './paths'
 import { runProcess } from './process'
-import { formatTimestamp } from './transcription'
+import { formatTimestamp } from '../shared/format'
 
 const MAX_TRANSCRIPT_CHARS = 380_000
 
@@ -171,12 +171,7 @@ export class Summarizer {
 
     const result = await runProcess(this.runtime.executablePath, args, {
       cwd: jobDir,
-      env: {
-        ...process.env,
-        OPENCODE_DISABLE_AUTOUPDATE: '1',
-        OPENCODE_DISABLE_TELEMETRY: '1',
-        ELECTRON_RUN_AS_NODE: undefined
-      },
+      env: this.runtime.environment(),
       timeoutMs: 45 * 60 * 1000,
       signal,
       maxBuffer: 16 * 1024 * 1024,
@@ -294,9 +289,9 @@ function sanitiseSummary(text: string): string {
 
   // Final guard: if a known summary heading exists later, drop anything before it.
   // This catches odd cases (e.g. no space after hashes) without being greedy.
-  if (!/^(?:#{1,3}\\s+)?(Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)/i.test(cleaned)) {
+  if (!/^(?:#{1,3}\s+)?(Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)/i.test(cleaned)) {
     const known = cleaned.match(
-      /(^|\\n)(#{1,3}\\s*(?:Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)\\b)/im
+      /(^|\n)(#{1,3}\s*(?:Meeting Overview|Ringkasan Rapat|会议概述|회의 개요)\b)/im
     )
     if (known && known.index !== undefined) {
       const idx = known.index + (known[1] ? known[1].length : 0)

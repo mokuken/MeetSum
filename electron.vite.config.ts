@@ -3,6 +3,24 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+/**
+ * Vite needs inline scripts for HMR in development, but packaged builds do not.
+ * Strip the inline allowance from the shipped HTML so production only runs
+ * same-origin scripts.
+ */
+function tightenProductionCsp() {
+  return {
+    name: 'tighten-production-csp',
+    apply: 'build' as const,
+    transformIndexHtml(html: string) {
+      return html
+        .replace("script-src 'self' 'unsafe-inline'", "script-src 'self'")
+        // WebSockets are only used by Vite's dev server; production needs no network.
+        .replace("connect-src 'self' ws: wss:", "connect-src 'self'")
+    }
+  }
+}
+
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
@@ -25,7 +43,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), tightenProductionCsp()],
     resolve: {
       alias: {
         '@shared': resolve(__dirname, 'src/shared'),
