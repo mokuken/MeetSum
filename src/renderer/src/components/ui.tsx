@@ -53,10 +53,13 @@ export function Button({
       : variant === 'danger'
         ? 'bg-red-400/15'
         : 'bg-accent-500/18'
+  const disabledStyle = showProgress
+    ? 'disabled:cursor-default disabled:opacity-100 disabled:shadow-none'
+    : 'disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none'
 
   return (
     <button
-      className={`relative overflow-hidden inline-flex select-none items-center justify-center font-medium tracking-[-0.005em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`relative overflow-hidden inline-flex select-none items-center justify-center font-medium tracking-[-0.005em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${disabledStyle} ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       disabled={disabled || loading}
       {...rest}
     >
