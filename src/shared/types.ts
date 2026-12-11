@@ -316,10 +316,37 @@ export interface WhisperRuntimeStatus {
   modelSize: number
 }
 
+export interface OpenCodeModelInfo {
+  /** Model identifier as passed to `opencode run --model` (provider/model). */
+  id: string
+  /** Human readable label for the settings dropdown. */
+  label: string
+}
+
+/**
+ * Free models offered by OpenCode's hosted provider. Used as the default
+ * dropdown list and as a fallback when the runtime cannot enumerate its own
+ * catalogue.
+ */
+export const OPENCODE_FREE_MODELS: OpenCodeModelInfo[] = [
+  { id: 'opencode/big-pickle', label: 'Big Pickle' },
+  { id: 'opencode/deepseek-v4.1-flash-free', label: 'DeepSeek V4.1 Flash' },
+  { id: 'opencode/flint-v1.1-free', label: 'Flint 1.1' },
+  { id: 'opencode/hy4-flash-free', label: 'Hy4 Flash' },
+  { id: 'opencode/iceman-free', label: 'Iceman' },
+  { id: 'opencode/mimo-v2.6-flash-free', label: 'MiMo V2.6 Flash' },
+  { id: 'opencode/muse-ember-1.1-free', label: 'Muse Ember 1.1' },
+  { id: 'opencode/nemotron-3.5-lightning-free', label: 'Nemotron 3.5 Lightning' },
+  { id: 'opencode/nemotron-3.5-super-vl-free', label: 'Nemotron 3.5 Super VL' },
+  { id: 'opencode/seaglass-alpha-free', label: 'Seaglass Alpha' },
+  { id: 'opencode/subq-savant-1.4-free', label: 'SubQ Savant 1.4' },
+  { id: 'opencode/tidepool-alpha-free', label: 'Tidepool Alpha' }
+]
+
 export interface OpenCodeRuntimeStatus {
   state: EngineState
   version?: string
-  /** Providers that OpenCode reports as configured (may be empty). */
+  /** Whether an AI provider account is connected (free models work without one). */
   configured: boolean
   providerCount: number
   /** Human readable summary for the settings panel */
@@ -426,6 +453,7 @@ export interface ElectronAPI {
   listVulkanDevices(): Promise<Result<VulkanDeviceInfo[]>>
   installWhisper(): Promise<Result<WhisperRuntimeStatus>>
   getOpenCodeStatus(): Promise<OpenCodeRuntimeStatus>
+  listOpenCodeModels(): Promise<OpenCodeModelInfo[]>
   installOpenCode(): Promise<Result<OpenCodeRuntimeStatus>>
   checkOpenCodeAuth(): Promise<OpenCodeRuntimeStatus>
   openOpenCodeTerminal(): Promise<Result<null>>
@@ -474,6 +502,7 @@ export const IPC = {
   opencodeStatus: 'opencode:status',
   opencodeInstall: 'opencode:install',
   opencodeAuth: 'opencode:auth-check',
+  opencodeModels: 'opencode:models',
   opencodeTerminal: 'opencode:terminal',
   transcribe: 'media:transcribe',
   transcribeCancel: 'media:transcribe-cancel',

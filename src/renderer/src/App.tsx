@@ -37,6 +37,9 @@ export default function App() {
     whisper,
     vulkanDevices,
     opencode,
+    opencodeModels,
+    loadingOpenCodeModels,
+    refreshOpenCodeModels,
     storage,
     tab,
     setTab,
@@ -323,6 +326,9 @@ export default function App() {
         whisper={whisper}
         vulkanDevices={vulkanDevices}
         opencode={opencode}
+        opencodeModels={opencodeModels}
+        loadingOpenCodeModels={loadingOpenCodeModels}
+        onRefreshOpenCodeModels={() => void refreshOpenCodeModels()}
         storage={storage}
         installingWhisper={installingWhisper}
         whisperInstallMessage={whisperInstallMessage}

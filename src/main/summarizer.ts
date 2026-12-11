@@ -111,9 +111,6 @@ export class Summarizer {
 
     if (signal.aborted) throw Errors.cancelled('Summarisation cancelled.')
 
-    const auth = await this.runtime.checkAuth()
-    if (!auth.configured) throw Errors.opencodeNotConfigured()
-
     const jobDir = this.paths.newJobDir('summarize')
     const instructionsPath = join(jobDir, 'instructions.md')
     const transcriptPath = join(jobDir, 'transcript.md')
@@ -241,7 +238,7 @@ function classifyOpenCodeFailure(raw: string): UserFacingError {
       'OpenCode could not authenticate with the AI provider.',
       {
         detail: text.slice(-1500),
-        hint: 'Open Settings -> OpenCode and click "Configure provider" to sign in again.'
+        hint: 'Open Settings -> AI Summary and connect a provider, or leave it unset to use the free models.'
       }
     )
   }

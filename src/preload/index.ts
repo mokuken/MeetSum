@@ -32,6 +32,7 @@ const api: ElectronAPI = {
   listVulkanDevices: () => ipcRenderer.invoke(IPC.whisperDevices),
   installWhisper: () => ipcRenderer.invoke(IPC.whisperInstall),
   getOpenCodeStatus: () => ipcRenderer.invoke(IPC.opencodeStatus),
+  listOpenCodeModels: () => ipcRenderer.invoke(IPC.opencodeModels),
   installOpenCode: () => ipcRenderer.invoke(IPC.opencodeInstall),
   checkOpenCodeAuth: () => ipcRenderer.invoke(IPC.opencodeAuth),
   openOpenCodeTerminal: () => ipcRenderer.invoke(IPC.opencodeTerminal),

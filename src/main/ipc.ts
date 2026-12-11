@@ -195,6 +195,7 @@ export function registerIpc(services: Services, getWindow: () => BrowserWindow |
   )
 
   ipcMain.handle(IPC.opencodeAuth, () => opencode.status())
+  ipcMain.handle(IPC.opencodeModels, () => opencode.listFreeModels())
   ipcMain.handle(IPC.opencodeTerminal, () => guarded(async () => {
     await opencode.launchAuthSetup()
     return null

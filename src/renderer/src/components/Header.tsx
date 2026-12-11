@@ -63,7 +63,7 @@ function WindowControl({
 
 export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
   const whisperReady = whisper?.engine === 'present' && whisper?.model === 'present'
-  const opencodeReady = opencode?.state === 'present' && opencode?.configured
+  const opencodeReady = opencode?.state === 'present'
   const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
@@ -98,9 +98,7 @@ export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
           label={
             opencode?.state !== 'present'
               ? 'OpenCode not set up'
-              : opencode.configured
-                ? `OpenCode v${opencode.version}`
-                : 'OpenCode needs a provider'
+              : `OpenCode v${opencode.version}`
           }
           detail={opencode?.message ?? ''}
           onClick={onOpenSettings}

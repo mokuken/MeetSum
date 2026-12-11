@@ -65,7 +65,7 @@ npm run package:dir
 
 ## Troubleshooting
 - **"Whisper engine/model not installed"**: open Settings -> Transcription and complete setup.
-- **"No AI provider configured"**: Settings -> AI Summary -> Configure provider -> sign in -> Recheck.
+- **Summaries failing with auth errors**: OpenCode works without signing in using its free models. If you want another provider, open Settings -> AI Summary -> Connect provider, sign in, then click Recheck.
 - **OpenCode not found after packaging**: the app downloads the runtime into `%LOCALAPPDATA%\MeetingSummarizer\runtime\opencode` on first use (same as dev). Ensure the machine has internet on first summary run, or pre-populate that folder.
 - **Video preview fails**: some codecs won't play in Chromium; transcription still uses FFmpeg audio extraction.
 - **Large files / long meetings**: transcription is local and can take time; keep the app open during processing.

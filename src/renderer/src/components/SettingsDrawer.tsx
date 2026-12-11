@@ -5,6 +5,7 @@ import {
   WHISPER_MODELS,
   type AppSettings,
   type InstalledWhisperModel,
+  type OpenCodeModelInfo,
   type OpenCodeRuntimeStatus,
   type RuntimeInstallProgress,
   type TranscriptionDevice,
@@ -39,6 +40,9 @@ interface SettingsDrawerProps {
   whisper: WhisperRuntimeStatus | null
   vulkanDevices: VulkanDeviceInfo[]
   opencode: OpenCodeRuntimeStatus | null
+  opencodeModels: OpenCodeModelInfo[]
+  loadingOpenCodeModels: boolean
+  onRefreshOpenCodeModels(): void
   storage: StorageInfo | null
   installingWhisper: boolean
   whisperInstallMessage: string
@@ -69,6 +73,9 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     whisper,
     vulkanDevices,
     opencode,
+    opencodeModels,
+    loadingOpenCodeModels,
+    onRefreshOpenCodeModels,
     storage,
     installingWhisper,
     whisperInstallMessage,
@@ -387,53 +394,6 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
               </section>
 
               <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">AI provider</p>
-                  {checkingProvider ? (
-                    <Badge tone="accent">
-                      <LoaderIcon className="h-3 w-3 animate-spin" /> Checking
-                    </Badge>
-                  ) : opencode?.configured ? (
-                    <Badge tone="success">
-                      <CheckIcon className="h-3 w-3" /> Configured
-                    </Badge>
-                  ) : (
-                    <Badge tone="warning">
-                      <AlertIcon className="h-3 w-3" /> Not configured
-                    </Badge>
-                  )}
-                </div>
-                <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
-                  {opencode?.configured
-                    ? opencode.message
-                    : 'OpenCode needs at least one AI provider (Google, OpenRouter, OpenAI, Anthropic, ...) before it can write summaries.'}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant={opencode?.configured ? 'secondary' : 'primary'}
-                    onClick={onConfigureProvider}
-                    disabled={opencode?.state !== 'present' || installingOpenCode}
-                  >
-                    Configure provider
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={onRecheckProvider}
-                    disabled={checkingProvider || opencode?.state !== 'present'}
-                  >
-                    Recheck
-                  </Button>
-                </div>
-                <p className="mt-2.5 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-ink-500">
-                  <InfoIcon className="mt-0.5 h-3 w-3 shrink-0" />
-                  This opens a console window running <code className="text-ink-300">opencode auth login</code>. Sign in
-                  once; credentials are stored by OpenCode, not by Meeting Summarizer.
-                </p>
-              </section>
-
-              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
                 <SectionLabel>Summary language</SectionLabel>
                 <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
                   Choose the language of the AI summary. It can differ from the transcript language - the summary is
@@ -456,18 +416,94 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
               </section>
 
               <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
-                <SectionLabel>Preferred model (optional)</SectionLabel>
-                <input
-                  value={settings.opencodeModel}
-                  onChange={(event) => onChange({ opencodeModel: event.target.value })}
-                  placeholder="provider/model - leave empty for OpenCode default"
-                  spellCheck={false}
-                  className="mt-1.5 h-9 w-full rounded-md border border-ink-650 bg-ink-850 px-3 font-mono text-[10.5px] text-ink-100 transition-colors duration-150 placeholder:font-sans placeholder:text-ink-500 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
-                />
+                <div className="flex items-center justify-between gap-3">
+                  <SectionLabel>Summary model</SectionLabel>
+                  <button
+                    type="button"
+                    onClick={onRefreshOpenCodeModels}
+                    disabled={loadingOpenCodeModels || opencode?.state !== 'present'}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-medium text-accent-400 transition-colors duration-150 hover:text-accent-300 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {loadingOpenCodeModels && <LoaderIcon className="h-3 w-3 animate-spin" />}
+                    Refresh
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
+                  Pick one of the free models included with OpenCode. Automatic lets OpenCode choose one for you.
+                </p>
+                <div className="relative mt-2">
+                  <select
+                    value={settings.opencodeModel}
+                    onChange={(event) => onChange({ opencodeModel: event.target.value })}
+                    className="h-9 w-full appearance-none rounded-md border border-ink-650 bg-ink-850 px-3 pr-8 text-[11.5px] text-ink-100 transition-colors duration-150 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <option value="">Automatic (OpenCode default)</option>
+                    {settings.opencodeModel &&
+                      !opencodeModels.some((model) => model.id === settings.opencodeModel) && (
+                        <option value={settings.opencodeModel}>{settings.opencodeModel} (unlisted)</option>
+                      )}
+                    {opencodeModels.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
+                </div>
                 <p className="mt-1.5 text-[10.5px] leading-relaxed text-ink-500">
-                  Examples: <span className="text-ink-300">google/gemini-3-flash</span>,{' '}
-                  <span className="text-ink-300">openrouter/anthropic/claude-sonnet-4</span>. Run{' '}
-                  <span className="text-ink-300">opencode models</span> to list what your provider offers.
+                  {opencode?.state !== 'present'
+                    ? 'You can choose a model now; it will be used once the OpenCode runtime is set up.'
+                    : loadingOpenCodeModels
+                      ? 'Looking up the free models available in OpenCode...'
+                      : `${opencodeModels.length} free model${opencodeModels.length === 1 ? '' : 's'} available.`}
+                </p>
+              </section>
+
+              <section className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">AI provider (optional)</p>
+                  {checkingProvider ? (
+                    <Badge tone="accent">
+                      <LoaderIcon className="h-3 w-3 animate-spin" /> Checking
+                    </Badge>
+                  ) : opencode?.configured ? (
+                    <Badge tone="success">
+                      <CheckIcon className="h-3 w-3" /> Connected
+                    </Badge>
+                  ) : (
+                    <Badge tone="neutral">
+                      <SparklesIcon className="h-3 w-3" /> Free models
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-[1.65] text-ink-400">
+                  {opencode?.configured
+                    ? opencode.message
+                    : 'OpenCode can write summaries without signing in using its built-in free models. Connect an account only if you want to use your own provider (Google, OpenRouter, OpenAI, Anthropic, ...) and its models.'}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant={opencode?.configured ? 'secondary' : 'primary'}
+                    onClick={onConfigureProvider}
+                    disabled={opencode?.state !== 'present' || installingOpenCode}
+                  >
+                    {opencode?.configured ? 'Manage provider' : 'Connect provider'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={onRecheckProvider}
+                    disabled={checkingProvider || opencode?.state !== 'present'}
+                  >
+                    Recheck
+                  </Button>
+                </div>
+                <p className="mt-2.5 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-ink-500">
+                  <InfoIcon className="mt-0.5 h-3 w-3 shrink-0" />
+                  Connecting a provider is optional: it opens a console window running{' '}
+                  <code className="text-ink-300">opencode auth login</code>. Credentials are stored by OpenCode, not by
+                  Meeting Summarizer.
                 </p>
               </section>
             </div>

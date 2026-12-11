@@ -3,6 +3,7 @@ import type {
   AppError,
   AppSettings,
   InstalledWhisperModel,
+  OpenCodeModelInfo,
   OpenCodeRuntimeStatus,
   RuntimeInstallProgress,
   SummarizeProgress,
@@ -13,7 +14,7 @@ import type {
   VulkanDeviceInfo,
   WhisperRuntimeStatus
 } from '@shared/types'
-import { DEFAULT_SETTINGS, getWhisperModel } from '@shared/types'
+import { DEFAULT_SETTINGS, getWhisperModel, OPENCODE_FREE_MODELS } from '@shared/types'
 import { copyToClipboard, formatBytes } from '../lib/format'
 import { toMediaUrl } from '../lib/media'
 
@@ -94,6 +95,8 @@ export function useWorkflow() {
   const [whisper, setWhisper] = useState<WhisperRuntimeStatus | null>(null)
   const [vulkanDevices, setVulkanDevices] = useState<VulkanDeviceInfo[]>([])
   const [opencode, setOpencode] = useState<OpenCodeRuntimeStatus | null>(null)
+  const [opencodeModels, setOpencodeModels] = useState<OpenCodeModelInfo[]>(OPENCODE_FREE_MODELS)
+  const [loadingOpenCodeModels, setLoadingOpenCodeModels] = useState(false)
   const [storage, setStorage] = useState<StorageInfo | null>(null)
   const [tab, setTab] = useState<Tab>('transcript')
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -152,6 +155,25 @@ export function useWorkflow() {
   }, [api])
 
   void refreshOpenCode
+
+  const refreshOpenCodeModels = useCallback(async () => {
+    if (typeof api.listOpenCodeModels !== 'function') return
+    setLoadingOpenCodeModels(true)
+    try {
+      const models = await api.listOpenCodeModels()
+      if (models && models.length > 0) setOpencodeModels(models)
+    } catch {
+      // Keep the built-in list when the runtime cannot enumerate models.
+    } finally {
+      setLoadingOpenCodeModels(false)
+    }
+  }, [api])
+
+  useEffect(() => {
+    if (opencode?.state === 'present') {
+      void refreshOpenCodeModels()
+    }
+  }, [opencode?.state, refreshOpenCodeModels])
 
   const refreshStorage = useCallback(async () => {
     const info = await api.getStorageInfo()
@@ -355,7 +377,7 @@ export function useWorkflow() {
   }, [api, pushToast])
 
   const canSummarize =
-    !!transcript && !transcribing && !summarizing && opencode?.state === 'present' && opencode.configured
+    !!transcript && !transcribing && !summarizing && opencode?.state === 'present'
 
   const startSummary = useCallback(async () => {
     if (!transcript) {
@@ -365,11 +387,6 @@ export function useWorkflow() {
     if (!opencode || opencode.state !== 'present') {
       setSettingsOpen(true)
       setNotice('Set up the OpenCode runtime first. It is downloaded once into the app-managed folder.')
-      return
-    }
-    if (!opencode.configured) {
-      setSettingsOpen(true)
-      setNotice('Configure an AI provider before generating a summary.')
       return
     }
 
@@ -518,11 +535,14 @@ export function useWorkflow() {
     }
     const opencodeStatus = result.value
     setOpencode(opencodeStatus)
+    void refreshOpenCodeModels()
     pushToast(`OpenCode ${opencodeStatus.version ?? ''} installed`, 'success')
     if (!opencodeStatus.configured) {
-      setNotice('OpenCode is installed. Next, click "Configure provider" to connect an AI account.')
+      setNotice(
+        'OpenCode is installed. It works with free models out of the box; connect an account in Settings if you want to use your own provider.'
+      )
     }
-  }, [api, pushToast])
+  }, [api, pushToast, refreshOpenCodeModels])
 
   const configureProvider = useCallback(async () => {
     const result = await api.openOpenCodeTerminal()
@@ -538,11 +558,12 @@ export function useWorkflow() {
     const status = await api.checkOpenCodeAuth()
     setOpencode(status)
     setCheckingProvider(false)
+    void refreshOpenCodeModels()
     pushToast(
-      status.configured ? `Provider configured: ${status.message}` : 'No provider configured yet',
+      status.configured ? `Provider connected: ${status.message}` : 'No account connected - free models are available',
       status.configured ? 'success' : 'info'
     )
-  }, [api, pushToast])
+  }, [api, pushToast, refreshOpenCodeModels])
 
   const cleanupTemp = useCallback(async () => {
     setCleaning(true)
@@ -593,6 +614,9 @@ export function useWorkflow() {
     whisper,
     vulkanDevices,
     opencode,
+    opencodeModels,
+    loadingOpenCodeModels,
+    refreshOpenCodeModels,
     storage,
     tab,
     setTab,

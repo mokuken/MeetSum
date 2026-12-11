@@ -83,14 +83,6 @@ export const Errors = {
       detail,
       hint: 'Try removing the runtime from Settings and setting it up again.'
     }),
-  opencodeNotConfigured: () =>
-    new UserFacingError(
-      'OPENCODE_NOT_CONFIGURED',
-      'OpenCode has no AI provider configured.',
-      {
-        hint: 'Open Settings -> OpenCode and click "Configure provider" to sign in to an AI provider (for example Google or OpenRouter).'
-      }
-    ),
   opencodeFailed: (detail?: string, hint?: string) =>
     new UserFacingError('OPENCODE_FAILED', 'OpenCode could not generate a summary.', {
       detail,

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { DownloadProgress, OpenCodeRuntimeStatus } from '../shared/types'
+import { OPENCODE_FREE_MODELS, type DownloadProgress, type OpenCodeModelInfo, type OpenCodeRuntimeStatus } from '../shared/types'
 import { extractZip, findFile } from './archive'
 import { downloadFile } from './download'
 import { Errors, UserFacingError } from './errors'
@@ -24,6 +24,20 @@ export const OPENCODE_RELEASE = {
 }
 
 export type RuntimeReporter = (event: { message: string; detail?: DownloadProgress }) => void
+
+/**
+ * Free models known to be offered by OpenCode's hosted provider. Used as a
+ * fallback when the CLI cannot enumerate its own catalogue (for example when
+ * offline). The runtime's own list always takes precedence.
+ */
+function freeModelLabel(modelId: string): string {
+  return modelId
+    .replace(/-free$/i, '')
+    .split('-')
+    .filter(Boolean)
+    .map((part) => part[0].toUpperCase() + part.slice(1))
+    .join(' ')
+}
 
 export class OpenCodeRuntime {
   constructor(private readonly paths: AppPaths) {}
@@ -128,8 +142,8 @@ export class OpenCodeRuntime {
       configured: auth.configured,
       providerCount: auth.providers.length,
       message: auth.configured
-        ? `${auth.providers.length} AI provider${auth.providers.length === 1 ? '' : 's'} configured.`
-        : 'No AI provider is configured in OpenCode.'
+        ? `${auth.providers.length} AI provider${auth.providers.length === 1 ? '' : 's'} connected.`
+        : "No account connected. OpenCode's built-in free models can still write summaries."
     }
   }
 
@@ -189,6 +203,42 @@ export class OpenCodeRuntime {
     }
 
     return { configured: providers.length > 0, providers: [...new Set(providers)] }
+  }
+
+  /** Free models bundled with OpenCode's own provider, for the settings dropdown. */
+  async listFreeModels(): Promise<OpenCodeModelInfo[]> {
+    if (!this.isInstalled()) return []
+
+    const result = await runProcess(this.executablePath, ['models'], {
+      env: this.environment(),
+      timeoutMs: 60_000
+    }).catch(() => null)
+
+    const ids = new Set<string>()
+    if (result && result.code === 0) {
+      for (const rawLine of result.stdout.split(/\r?\n/)) {
+        const line = rawLine.replace(/\u001b\[[0-9;]*m/g, '').trim()
+        const match = /^opencode\/([a-z0-9_.-]+)(?:\s|$)/i.exec(line)
+        const modelId = match?.[1]
+        if (!modelId) continue
+        // OpenCode marks hosted free models with a "-free" suffix (plus Big Pickle).
+        if (!(modelId === 'big-pickle' || modelId.endsWith('-free'))) continue
+        // Jev is a decision model, not a text generator.
+        if (/^jev(?:-|$)/i.test(modelId)) continue
+        ids.add(modelId)
+      }
+    }
+
+    if (ids.size === 0) {
+      return OPENCODE_FREE_MODELS
+    }
+
+    return [...ids]
+      .sort((a, b) => (a === 'big-pickle' ? -1 : b === 'big-pickle' ? 1 : a.localeCompare(b)))
+      .map((id) => {
+        const known = OPENCODE_FREE_MODELS.find((model) => model.id === `opencode/${id}`)
+        return { id: `opencode/${id}`, label: known?.label ?? freeModelLabel(id) }
+      })
   }
 
   /**
