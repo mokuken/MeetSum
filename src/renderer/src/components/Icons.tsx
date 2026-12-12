@@ -189,3 +189,32 @@ export const FilmIcon = (props: IconProps) => (
     <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" />
   </Icon>
 )
+
+export const PlusIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+)
+
+export const HomeIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="m3 10.5 9-7 9 7" />
+    <path d="M5.5 9.8V20h13V9.8" />
+  </Icon>
+)
+
+export const ClockIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7v5l3.5 2" />
+  </Icon>
+)
+
+export const TrashIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M5 7h14" />
+    <path d="M9 7V5h6v2" />
+    <path d="M7 7l1 12h8l1-12" />
+    <path d="M10 11v5M14 11v5" />
+  </Icon>
+)

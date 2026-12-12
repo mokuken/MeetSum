@@ -3,6 +3,7 @@ import type {
   AppError,
   AppSettings,
   InstalledWhisperModel,
+  MeetingRecord,
   OpenCodeModelInfo,
   OpenCodeRuntimeStatus,
   RuntimeInstallProgress,
@@ -20,6 +21,7 @@ import { copyToClipboard, formatBytes } from '../lib/format'
 import { toMediaUrl } from '../lib/media'
 
 export type Tab = 'transcript' | 'summary'
+export type View = 'home' | 'workspace'
 
 interface StorageInfo {
   baseDir: string
@@ -60,6 +62,8 @@ export function useWorkflow() {
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [notes, setNotes] = useState<string[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
+  const [sessions, setSessions] = useState<MeetingRecord[]>([])
+  const [view, setView] = useState<View>('home')
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [whisper, setWhisper] = useState<WhisperRuntimeStatus | null>(null)
   const [vulkanDevices, setVulkanDevices] = useState<VulkanDeviceInfo[]>([])
@@ -142,6 +146,11 @@ export function useWorkflow() {
     setStorage(info)
   }, [api])
 
+  const refreshSessions = useCallback(async () => {
+    const list = await api.listSessions()
+    setSessions(list ?? [])
+  }, [api])
+
   // Subscribe to streaming progress from the main process.
   useEffect(() => {
     const offTranscribe = api.onTranscribeProgress((progress) => {
@@ -210,6 +219,7 @@ export function useWorkflow() {
           setVulkanDevices([])
         }
         void refreshStorage()
+        void refreshSessions()
       } catch (error) {
         if (cancelled) return
         setError({
@@ -253,6 +263,71 @@ export function useWorkflow() {
     []
   )
 
+  const resetWorkspace = useCallback(() => {
+    setVideo(null)
+    setTranscript(null)
+    setNotes([])
+    setSummary(null)
+    setError(null)
+    setTranscribeProgress(null)
+    setSummarizeProgress(null)
+    setTab('transcript')
+  }, [])
+
+  const startNewMeeting = useCallback(async () => {
+    if (transcribing || summarizing) {
+      pushToast('Wait for the current job to finish before starting a new meeting.', 'info')
+      return
+    }
+    resetWorkspace()
+    setView('workspace')
+    try {
+      await api.clearSession()
+    } catch {
+      // non-fatal
+    }
+    void refreshSessions()
+  }, [api, refreshSessions, resetWorkspace, summarizing, transcribing, pushToast])
+
+  const openMeeting = useCallback(
+    async (id: string) => {
+      setError(null)
+      const record = await api.openSession(id)
+      if (!record) {
+        pushToast('Could not open that meeting.', 'error')
+        return
+      }
+      setVideo(record.video)
+      setTranscript(record.transcript)
+      setNotes(record.notes ?? [])
+      setSummary(record.summary)
+      setTab(record.summary ? 'summary' : 'transcript')
+      setTranscribeProgress(null)
+      setSummarizeProgress(null)
+      setView('workspace')
+    },
+    [api, pushToast]
+  )
+
+  const goHome = useCallback(() => {
+    if (transcribing || summarizing) {
+      pushToast('A job is still running. You can go home when it finishes.', 'info')
+      return
+    }
+    void refreshSessions()
+    setView('home')
+  }, [refreshSessions, summarizing, transcribing, pushToast])
+
+  const deleteMeeting = useCallback(
+    async (id: string) => {
+      if (!window.confirm('Delete this meeting from your history? This cannot be undone.')) return
+      await api.deleteSession(id)
+      void refreshSessions()
+      pushToast('Meeting removed', 'success')
+    },
+    [api, pushToast, refreshSessions]
+  )
+
   const pickVideo = useCallback(async () => {
     if (transcript && !window.confirm('Loading a new recording clears the current transcript and summary. Continue?')) {
       return
@@ -267,8 +342,9 @@ export function useWorkflow() {
     const info = result.value
     if (transcript) setTranscript(null)
     loadVideo(info)
+    void refreshSessions()
     pushToast(`Loaded ${info.name}`, 'success')
-  }, [api, transcript, loadVideo, pushToast])
+  }, [api, transcript, loadVideo, pushToast, refreshSessions])
 
   const acceptDroppedVideo = useCallback(
     async (filePath: string) => {
@@ -282,9 +358,10 @@ export function useWorkflow() {
       }
       if (transcript) setTranscript(null)
       loadVideo(result.value)
+      void refreshSessions()
       pushToast(`Loaded ${result.value.name}`, 'success')
     },
-    [api, transcript, loadVideo, pushToast]
+    [api, transcript, loadVideo, pushToast, refreshSessions]
   )
 
   const ensureReadyForTranscription = useCallback(async (): Promise<boolean> => {
@@ -339,7 +416,8 @@ export function useWorkflow() {
     setSummary(null)
     pushToast('Transcription completed', 'success')
     void refreshStorage()
-  }, [api, ensureReadyForTranscription, pushToast, refreshStorage])
+    void refreshSessions()
+  }, [api, ensureReadyForTranscription, pushToast, refreshStorage, refreshSessions])
 
   const cancelTranscription = useCallback(async () => {
     await api.cancelTranscribe()
@@ -378,8 +456,9 @@ export function useWorkflow() {
     setSummary(result.value)
     setSummarizing(false)
     setSummarizeProgress({ stage: 'done', message: 'Summary ready.' })
+    void refreshSessions()
     pushToast('Meeting summary ready', 'success')
-  }, [api, transcript, opencode, pushToast])
+  }, [api, transcript, opencode, pushToast, refreshSessions])
 
   const cancelSummary = useCallback(async () => {
     await api.cancelSummarize()
@@ -564,6 +643,9 @@ export function useWorkflow() {
     transcript,
     notes,
     summary,
+    sessions,
+    view,
+    setView,
     settings,
     whisper,
     vulkanDevices,
@@ -614,6 +696,11 @@ export function useWorkflow() {
     recheckProvider,
     cleanupTemp,
     deleteModel,
-    refreshStorage
+    refreshStorage,
+    refreshSessions,
+    startNewMeeting,
+    openMeeting,
+    goHome,
+    deleteMeeting
   }
 }

@@ -421,6 +421,18 @@ export interface SessionSnapshot {
   summary: Summary | null
 }
 
+export interface MeetingRecord {
+  id: string
+  savedAt: string
+  name: string
+  video: VideoInfo | null
+  transcript: Transcript | null
+  notes: string[]
+  summary: Summary | null
+  /** Short AI-generated description shown on the home page. */
+  description: string
+}
+
 export type Ok<T> = { ok: true; value: T }
 export type Err = { ok: false; error: AppError }
 export type Result<T> = Ok<T> | Err
@@ -466,6 +478,9 @@ export interface ElectronAPI {
   cancelSummarize(): Promise<void>
   loadSession(): Promise<SessionSnapshot | null>
   clearSession(): Promise<void>
+  listSessions(): Promise<MeetingRecord[]>
+  openSession(id: string): Promise<MeetingRecord | null>
+  deleteSession(id: string): Promise<void>
 
   exportFile(request: ExportRequest): Promise<Result<ExportResult>>
   cleanupTemp(): Promise<Result<{ removedBytes: number }>>
@@ -515,6 +530,9 @@ export const IPC = {
   opencodeInstallProgress: 'opencode:install-progress',
   loadSession: 'session:load',
   clearSession: 'session:clear',
+  listSessions: 'session:list',
+  openSession: 'session:open',
+  deleteSession: 'session:delete',
   exportFile: 'file:export',
   cleanupTemp: 'storage:cleanup',
   deleteModel: 'storage:delete-model',

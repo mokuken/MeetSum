@@ -371,6 +371,27 @@ export function registerIpc(
     await session.clear()
   })
 
+  handle(IPC.listSessions, async () => {
+    return session.list()
+  })
+
+  handle(IPC.openSession, async (_event, id: string) => {
+    if (typeof id !== 'string' || !id) return null
+    const record = await session.setCurrent(id)
+    if (record?.video) {
+      chosenVideo = record.video
+      rememberAllowedVideo(record.video.path)
+    } else {
+      chosenVideo = null
+    }
+    return record
+  })
+
+  handle(IPC.deleteSession, async (_event, id: string) => {
+    if (typeof id !== 'string' || !id) return
+    await session.delete(id)
+  })
+
   /* --------------------------------- exports -------------------------------- */
 
   handle(IPC.exportFile, (_event, request: ExportRequest) =>

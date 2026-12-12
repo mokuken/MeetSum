@@ -45,6 +45,9 @@ const api: ElectronAPI = {
   cancelSummarize: () => ipcRenderer.invoke(IPC.summarizeCancel),
   loadSession: () => ipcRenderer.invoke(IPC.loadSession),
   clearSession: () => ipcRenderer.invoke(IPC.clearSession),
+  listSessions: () => ipcRenderer.invoke(IPC.listSessions),
+  openSession: (id: string) => ipcRenderer.invoke(IPC.openSession, id),
+  deleteSession: (id: string) => ipcRenderer.invoke(IPC.deleteSession, id),
 
   exportFile: (request: ExportRequest) => ipcRenderer.invoke(IPC.exportFile, request),
   cleanupTemp: () => ipcRenderer.invoke(IPC.cleanupTemp),

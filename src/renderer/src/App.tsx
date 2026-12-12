@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TranscribeProgress } from '@shared/types'
 import { useWorkflow } from './hooks/useWorkflow'
 import { Header } from './components/Header'
+import { HomePage } from './components/HomePage'
 import { VideoPanel, type VideoHandle } from './components/VideoPanel'
 import { TranscriptPanel } from './components/TranscriptPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { ErrorBanner, ToastStack } from './components/Feedback'
-import { CheckIcon, CopyIcon, DownloadIcon, SparklesIcon, WaveIcon } from './components/Icons'
-import { Button } from './components/ui'
+import { CheckIcon, CopyIcon, DownloadIcon, HomeIcon, SparklesIcon, WaveIcon } from './components/Icons'
+import { Button, IconButton } from './components/ui'
 
 function stagePercent(progress: TranscribeProgress | null): number {
   if (!progress) return -1
@@ -33,6 +34,8 @@ export default function App() {
     transcript,
     notes,
     summary,
+    sessions,
+    view,
     settings,
     whisper,
     vulkanDevices,
@@ -81,7 +84,11 @@ export default function App() {
     recheckProvider,
     cleanupTemp,
     deleteModel,
-    refreshStorage
+    refreshStorage,
+    startNewMeeting,
+    openMeeting,
+    goHome,
+    deleteMeeting
   } = workflow
 
   if (typeof window.meetsum === 'undefined') {
@@ -141,6 +148,7 @@ export default function App() {
       if (isEditableTarget(event.target)) return
       // Don't hijack space when a modal-like/settings interaction is focused.
       if (settingsOpen) return
+      if (view !== 'workspace') return
       if (!videoRef.current) return
       event.preventDefault()
       videoRef.current.toggle()
@@ -148,178 +156,197 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [settingsOpen])
+  }, [settingsOpen, view])
 
   return (
     <div className="flex h-full flex-col">
       <Header whisper={whisper} opencode={opencode} onOpenSettings={() => setSettingsOpen(true)} />
 
-      <main className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-4">
-        {error && <ErrorBanner error={error} onDismiss={() => setError(null)} />}
-
-        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)]">
-          <div className="flex min-h-0 flex-col gap-4">
-            <VideoPanel
-              ref={videoRef}
-              video={video}
-              mediaUrl={mediaUrl}
-              onPick={() => void pickVideo()}
-              onDuration={onDuration}
-              onTime={(ms) => {
-                const now = performance.now()
-                // Throttle transcript-follow updates during playback to reduce full-app rerenders.
-                if (now - lastTimeUiUpdateRef.current < 250) return
-                lastTimeUiUpdateRef.current = now
-                setCurrentMs(ms)
-              }}
-              onPlaybackChange={(playing) => {
-                setIsPlaying(playing)
-                if (playing) {
-                  lastTimeUiUpdateRef.current = 0
-                  setFollowToken((n) => n + 1)
-                } else {
-                  // Flush latest position when playback pauses/ends.
-                  const ms = videoRef.current?.currentTimeMs() ?? 0
-                  lastTimeUiUpdateRef.current = performance.now()
-                  setCurrentMs(ms)
-                }
-              }}
-              onUserSeek={(ms) => {
-                lastTimeUiUpdateRef.current = performance.now()
-                setCurrentMs(ms)
-                setFollowToken((n) => n + 1)
-              }}
-              onDropPath={(path) => void acceptDroppedVideo(path)}
-              disabled={transcribing}
-            />
-
-
+      {view === 'home' ? (
+        <HomePage
+          meetings={sessions}
+          onNew={() => void startNewMeeting()}
+          onOpen={(id) => void openMeeting(id)}
+          onDelete={(id) => void deleteMeeting(id)}
+        />
+      ) : (
+        <main className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-4">
+          <div className="mb-3 flex items-center gap-2">
+            <IconButton label="Back to meetings" onClick={goHome} className="shrink-0 border border-ink-700/70 bg-ink-850/70">
+              <HomeIcon className="h-4 w-4" />
+            </IconButton>
+            <div className="min-w-0">
+              <p className="truncate text-[12px] font-medium text-ink-200">
+                {video?.name?.replace(/\.[^.]+$/, '') || 'New meeting'}
+              </p>
+              <p className="text-[10px] text-ink-500">Back to your meeting history</p>
+            </div>
           </div>
 
-          <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-ink-700/70 bg-ink-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),0_24px_60px_-48px_rgba(0,0,0,0.9)]">
-            <div className="flex shrink-0 items-center border-b border-ink-700/60 px-2">
-              <TabButton
-                active={tab === 'transcript'}
-                onClick={() => {
-                  setTab('transcript')
-                  setExportOpen(false)
-                }}
-                icon={<WaveIcon className="h-3.5 w-3.5" />}
-                label="Transcript"
-                badge={transcript ? String(transcript.segments.length) : undefined}
-              />
-              <TabButton
-                active={tab === 'summary'}
-                onClick={() => {
-                  setTab('summary')
-                  setExportOpen(false)
-                }}
-                icon={<SparklesIcon className="h-3.5 w-3.5" />}
-                label="AI Summary"
-                accent={Boolean(summary)}
-              />
+          {error && <ErrorBanner error={error} onDismiss={() => setError(null)} />}
 
-              <div className="ml-auto flex items-center gap-1 pr-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={tab === 'transcript' ? !transcript : !summary}
-                  onClick={() => void (tab === 'transcript' ? handleCopyTranscript() : handleCopySummary())}
-                  icon={
-                    (tab === 'transcript' ? copiedTranscript : copiedSummary) ? (
-                      <CheckIcon className="h-3.5 w-3.5 text-emerald-400" />
-                    ) : (
-                      <CopyIcon className="h-3.5 w-3.5" />
-                    )
+          <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)]">
+            <div className="flex min-h-0 flex-col gap-4">
+              <VideoPanel
+                ref={videoRef}
+                video={video}
+                mediaUrl={mediaUrl}
+                onPick={() => void pickVideo()}
+                onDuration={onDuration}
+                onTime={(ms) => {
+                  const now = performance.now()
+                  // Throttle transcript-follow updates during playback to reduce full-app rerenders.
+                  if (now - lastTimeUiUpdateRef.current < 250) return
+                  lastTimeUiUpdateRef.current = now
+                  setCurrentMs(ms)
+                }}
+                onPlaybackChange={(playing) => {
+                  setIsPlaying(playing)
+                  if (playing) {
+                    lastTimeUiUpdateRef.current = 0
+                    setFollowToken((n) => n + 1)
+                  } else {
+                    // Flush latest position when playback pauses/ends.
+                    const ms = videoRef.current?.currentTimeMs() ?? 0
+                    lastTimeUiUpdateRef.current = performance.now()
+                    setCurrentMs(ms)
                   }
-                >
-                  {(tab === 'transcript' ? copiedTranscript : copiedSummary) ? 'Copied' : 'Copy'}
-                </Button>
-                <div className="relative">
+                }}
+                onUserSeek={(ms) => {
+                  lastTimeUiUpdateRef.current = performance.now()
+                  setCurrentMs(ms)
+                  setFollowToken((n) => n + 1)
+                }}
+                onDropPath={(path) => void acceptDroppedVideo(path)}
+                disabled={transcribing}
+              />
+            </div>
+
+            <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-ink-700/70 bg-ink-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),0_24px_60px_-48px_rgba(0,0,0,0.9)]">
+              <div className="flex shrink-0 items-center border-b border-ink-700/60 px-2">
+                <TabButton
+                  active={tab === 'transcript'}
+                  onClick={() => {
+                    setTab('transcript')
+                    setExportOpen(false)
+                  }}
+                  icon={<WaveIcon className="h-3.5 w-3.5" />}
+                  label="Transcript"
+                  badge={transcript ? String(transcript.segments.length) : undefined}
+                />
+                <TabButton
+                  active={tab === 'summary'}
+                  onClick={() => {
+                    setTab('summary')
+                    setExportOpen(false)
+                  }}
+                  icon={<SparklesIcon className="h-3.5 w-3.5" />}
+                  label="AI Summary"
+                  accent={Boolean(summary)}
+                />
+
+                <div className="ml-auto flex items-center gap-1 pr-2">
                   <Button
                     size="sm"
                     variant="ghost"
                     disabled={tab === 'transcript' ? !transcript : !summary}
-                    onClick={() => setExportOpen((open) => !open)}
-                    icon={<DownloadIcon className="h-3.5 w-3.5" />}
+                    onClick={() => void (tab === 'transcript' ? handleCopyTranscript() : handleCopySummary())}
+                    icon={
+                      (tab === 'transcript' ? copiedTranscript : copiedSummary) ? (
+                        <CheckIcon className="h-3.5 w-3.5 text-emerald-400" />
+                      ) : (
+                        <CopyIcon className="h-3.5 w-3.5" />
+                      )
+                    }
                   >
-                    Export
+                    {(tab === 'transcript' ? copiedTranscript : copiedSummary) ? 'Copied' : 'Copy'}
                   </Button>
-                  {exportOpen && (
-                    <>
-                      <div className="fixed inset-0 z-30" onClick={() => setExportOpen(false)} />
-                      <div className="absolute right-0 top-9 z-40 w-48 overflow-hidden rounded-lg border border-ink-600 bg-ink-850 py-1 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]">
-                        {tab === 'transcript' ? (
-                          <>
-                            <MenuItem
-                              label="Plain text (.txt)"
-                              onClick={() => {
-                                setExportOpen(false)
-                                void exportTranscript('txt')
-                              }}
-                            />
-                            <MenuItem
-                              label="Subtitles (.srt)"
-                              onClick={() => {
-                                setExportOpen(false)
-                                void exportTranscript('srt')
-                              }}
-                            />
-                          </>
-                        ) : (
-                          <>
-                            <MenuItem
-                              label="Markdown (.md)"
-                              onClick={() => {
-                                setExportOpen(false)
-                                void exportSummary('md')
-                              }}
-                            />
-                            <MenuItem
-                              label="Plain text (.txt)"
-                              onClick={() => {
-                                setExportOpen(false)
-                                void exportSummary('txt')
-                              }}
-                            />
-                          </>
-                        )}
-                      </div>
-                    </>
-                  )}
+                  <div className="relative">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={tab === 'transcript' ? !transcript : !summary}
+                      onClick={() => setExportOpen((open) => !open)}
+                      icon={<DownloadIcon className="h-3.5 w-3.5" />}
+                    >
+                      Export
+                    </Button>
+                    {exportOpen && (
+                      <>
+                        <div className="fixed inset-0 z-30" onClick={() => setExportOpen(false)} />
+                        <div className="absolute right-0 top-9 z-40 w-48 overflow-hidden rounded-lg border border-ink-600 bg-ink-850 py-1 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]">
+                          {tab === 'transcript' ? (
+                            <>
+                              <MenuItem
+                                label="Plain text (.txt)"
+                                onClick={() => {
+                                  setExportOpen(false)
+                                  void exportTranscript('txt')
+                                }}
+                              />
+                              <MenuItem
+                                label="Subtitles (.srt)"
+                                onClick={() => {
+                                  setExportOpen(false)
+                                  void exportTranscript('srt')
+                                }}
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <MenuItem
+                                label="Markdown (.md)"
+                                onClick={() => {
+                                  setExportOpen(false)
+                                  void exportSummary('md')
+                                }}
+                              />
+                              <MenuItem
+                                label="Plain text (.txt)"
+                                onClick={() => {
+                                  setExportOpen(false)
+                                  void exportSummary('txt')
+                                }}
+                              />
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {tab === 'transcript' ? (
-                <TranscriptPanel
-                  transcript={transcript}
-                  notes={notes}
-                  currentMs={currentMs}
-                  playing={isPlaying}
-                  followToken={followToken}
-                  onSeek={handleSeek}
-                  onTranscribe={() => void startTranscription()}
-                  onCancel={() => void cancelTranscription()}
-                  transcribing={transcribing}
-                  canTranscribe={Boolean(video) && !running}
-                  progressPercent={stagePercent(transcribeProgress)}
-                />
-              ) : (
-                <SummaryPanel
-                  summary={summary}
-                  busy={summarizing}
-                  onGenerate={() => void startSummary()}
-                  onCancel={() => void cancelSummary()}
-                  canGenerate={canSummarize}
-                  hasTranscript={Boolean(transcript)}
-                />
-              )}
-            </div>
-          </section>
-        </div>
-      </main>
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {tab === 'transcript' ? (
+                  <TranscriptPanel
+                    transcript={transcript}
+                    notes={notes}
+                    currentMs={currentMs}
+                    playing={isPlaying}
+                    followToken={followToken}
+                    onSeek={handleSeek}
+                    onTranscribe={() => void startTranscription()}
+                    onCancel={() => void cancelTranscription()}
+                    transcribing={transcribing}
+                    canTranscribe={Boolean(video) && !running}
+                    progressPercent={stagePercent(transcribeProgress)}
+                  />
+                ) : (
+                  <SummaryPanel
+                    summary={summary}
+                    busy={summarizing}
+                    onGenerate={() => void startSummary()}
+                    onCancel={() => void cancelSummary()}
+                    canGenerate={canSummarize}
+                    hasTranscript={Boolean(transcript)}
+                  />
+                )}
+              </div>
+            </section>
+          </div>
+        </main>
+      )}
 
       <SettingsDrawer
         open={settingsOpen}
