@@ -49,7 +49,7 @@ function summaryPlainText(markdown: string): string {
         .split('|')
         .slice(1, -1)
         .map((cell) => cell.trim())
-        .join('  ·  ')
+        .join(' · ')
     )
     .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '')
     .trim()

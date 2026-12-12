@@ -103,6 +103,15 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     if (open) onRefreshStorage()
   }, [open, onRefreshStorage])
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   if (!open) return null
 
   const selectedModel = WHISPER_MODELS.find((model) => model.id === settings.modelId)
@@ -112,13 +121,14 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
   const engineReady = statusReady && whisper?.engine === 'present'
   const needsSetup = statusReady && (!engineReady || !modelReady)
   const device = settings.transcriptionDevice
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-ink-950/70 backdrop-blur-[2px]" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div className="absolute inset-0 bg-ink-950/70 backdrop-blur-[2px]" aria-hidden="true" onClick={onClose} />
       <aside className="relative flex h-full w-[520px] max-w-[92vw] flex-col border-l border-ink-700 bg-ink-900 shadow-[-24px_0_60px_-30px_rgba(0,0,0,0.85)]">
         <header className="flex items-center justify-between border-b border-ink-700/60 px-5 py-4">
           <div>
-            <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">Settings</h2>
+            <h2 id="settings-title" className="text-[13px] font-semibold tracking-[-0.01em] text-ink-100">Settings</h2>
             <p className="mt-0.5 text-[10.5px] text-ink-400">Everything runs locally on this computer</p>
           </div>
           <button
@@ -324,7 +334,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
 
                 <div className="mt-4 flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-[12px] font-medium tracking-[-0.003em] text-ink-100">Speaker separation</p>
+                    <p id="speaker-separation-label" className="text-[12px] font-medium tracking-[-0.003em] text-ink-100">Speaker separation</p>
                     <p className="mt-1 text-[11.5px] leading-[1.65] text-ink-400">
                       Uses stereo channels when a recording has them. Single-channel audio is labelled "Speaker
                       unknown" instead of guessing.
@@ -332,6 +342,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   </div>
                   <Toggle
                     label="Speaker separation"
+                    labelId="speaker-separation-label"
                     checked={settings.speakerDiarization}
                     onChange={(next) => onChange({ speakerDiarization: next })}
                   />

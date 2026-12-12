@@ -21,9 +21,9 @@ export function HomePage({ meetings, onNew, onOpen, onDelete }: HomePageProps) {
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-6 pt-5">
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
-          <p className="text-[10.5px] font-medium tracking-[0.06em] text-ink-500 uppercase">Your meetings</p>
+          <p className="text-[10.5px] font-medium tracking-[0.06em] text-ink-400 uppercase">Your meetings</p>
           <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-ink-100">Meeting history</h1>
-          <p className="mt-1 text-[12px] text-ink-400">
+          <p className="mt-1 text-[12px] text-ink-300">
             Open a past meeting to review its transcript and AI summary.
           </p>
         </div>

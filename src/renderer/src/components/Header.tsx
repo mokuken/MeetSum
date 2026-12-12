@@ -27,9 +27,10 @@ function RuntimeChip({
       type="button"
       onClick={onClick}
       title={detail}
+      aria-label={`${label}. ${detail}. Open settings.`}
       className="inline-flex h-8 items-center gap-2 rounded-md px-2.5 text-[11px] font-medium text-ink-300 transition-colors duration-150 hover:bg-ink-850 hover:text-ink-100"
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}`} />
       {label}
     </button>
   )

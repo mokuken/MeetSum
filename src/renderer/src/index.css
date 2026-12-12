@@ -55,11 +55,11 @@
   --color-ink-700: #2b3138;
   --color-ink-650: #333a42;
   --color-ink-600: #3d454d;
-  --color-ink-500: #757f89;
-  --color-ink-400: #87919a;
-  --color-ink-300: #b1b9c1;
-  --color-ink-200: #d5dadf;
-  --color-ink-100: #eff0ed;
+  --color-ink-500: #8a939d;
+  --color-ink-400: #9aa3ac;
+  --color-ink-300: #b8c0c8;
+  --color-ink-200: #d9dee3;
+  --color-ink-100: #f2f3f1;
 
   --color-paper-50: #faf7f0;
   --color-paper-100: #eee8dc;
@@ -142,9 +142,14 @@
     color: var(--color-paper-50);
   }
 
-  :where(button, a, [role='button'], [role='switch']):focus-visible {
+  :where(button, a, input, select, textarea, [role='button'], [role='switch'], [role='tab']):focus-visible {
     outline: 2px solid color-mix(in oklab, var(--color-accent-500) 85%, transparent);
     outline-offset: 2px;
+  }
+
+  input[type='range']:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid color-mix(in oklab, var(--color-accent-500) 85%, transparent);
+    outline-offset: 3px;
   }
 
   mark {

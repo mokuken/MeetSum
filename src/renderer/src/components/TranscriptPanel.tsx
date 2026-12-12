@@ -297,6 +297,7 @@ export function TranscriptPanel({
               }
               if (event.key === 'Escape') setQuery('')
             }}
+            aria-label="Search transcript"
             placeholder="Search transcript..."
             className="h-8 w-full rounded-md border border-ink-650 bg-ink-850 pl-8 pr-16 text-[11.5px] text-ink-100 transition-colors duration-150 placeholder:text-ink-500 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
           />
@@ -366,9 +367,9 @@ export function TranscriptPanel({
 
       <footer className="flex items-center justify-between border-t border-ink-700/60 px-4 py-2 text-[10px] text-ink-500">
         <span>
-          {transcript.segments.length} segments � {transcript.language.toUpperCase()} � {transcript.modelId}
+          {transcript.segments.length} segments · {transcript.language.toUpperCase()} · {transcript.modelId}
         </span>
-        <span>Click a line to jump to that moment</span>
+        <span className="text-ink-400">Click a line to jump to that moment</span>
       </footer>
     </div>
   )

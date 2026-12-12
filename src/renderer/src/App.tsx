@@ -219,9 +219,10 @@ export default function App() {
             </div>
 
             <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-ink-700/70 bg-ink-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),0_24px_60px_-48px_rgba(0,0,0,0.9)]">
-              <div className="flex shrink-0 items-center border-b border-ink-700/60 px-2">
+              <div className="flex shrink-0 items-center border-b border-ink-700/60 px-2" role="tablist" aria-label="Meeting output">
                 <TabButton
                   active={tab === 'transcript'}
+                  controls="panel-transcript"
                   onClick={() => {
                     setTab('transcript')
                     setExportOpen(false)
@@ -232,6 +233,7 @@ export default function App() {
                 />
                 <TabButton
                   active={tab === 'summary'}
+                  controls="panel-summary"
                   onClick={() => {
                     setTab('summary')
                     setExportOpen(false)
@@ -261,6 +263,8 @@ export default function App() {
                     <Button
                       size="sm"
                       variant="ghost"
+                      aria-haspopup="menu"
+                      aria-expanded={exportOpen}
                       disabled={tab === 'transcript' ? !transcript : !summary}
                       onClick={() => setExportOpen((open) => !open)}
                       icon={<DownloadIcon className="h-3.5 w-3.5" />}
@@ -269,8 +273,8 @@ export default function App() {
                     </Button>
                     {exportOpen && (
                       <>
-                        <div className="fixed inset-0 z-30" onClick={() => setExportOpen(false)} />
-                        <div className="absolute right-0 top-9 z-40 w-48 overflow-hidden rounded-lg border border-ink-600 bg-ink-850 py-1 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]">
+                        <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setExportOpen(false)} />
+                        <div role="menu" aria-label="Export options" className="absolute right-0 top-9 z-40 w-48 overflow-hidden rounded-lg border border-ink-600 bg-ink-850 py-1 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]">
                           {tab === 'transcript' ? (
                             <>
                               <MenuItem
@@ -314,30 +318,47 @@ export default function App() {
               </div>
 
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                {tab === 'transcript' ? (
-                  <TranscriptPanel
-                    transcript={transcript}
-                    notes={notes}
-                    currentMs={currentMs}
-                    playing={isPlaying}
-                    followToken={followToken}
-                    onSeek={handleSeek}
-                    onTranscribe={() => void startTranscription()}
-                    onCancel={() => void cancelTranscription()}
-                    transcribing={transcribing}
-                    canTranscribe={Boolean(video) && !running}
-                    progressPercent={stagePercent(transcribeProgress)}
-                  />
-                ) : (
-                  <SummaryPanel
-                    summary={summary}
-                    busy={summarizing}
-                    onGenerate={() => void startSummary()}
-                    onCancel={() => void cancelSummary()}
-                    canGenerate={canSummarize}
-                    hasTranscript={Boolean(transcript)}
-                  />
-                )}
+                <div
+                  role="tabpanel"
+                  id="panel-transcript"
+                  aria-labelledby="tab-panel-transcript"
+                  hidden={tab !== 'transcript'}
+                  className={tab === 'transcript' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+                >
+                  {tab === 'transcript' && (
+                    <TranscriptPanel
+                      transcript={transcript}
+                      notes={notes}
+                      currentMs={currentMs}
+                      playing={isPlaying}
+                      followToken={followToken}
+                      onSeek={handleSeek}
+                      onTranscribe={() => void startTranscription()}
+                      onCancel={() => void cancelTranscription()}
+                      transcribing={transcribing}
+                      canTranscribe={Boolean(video) && !running}
+                      progressPercent={stagePercent(transcribeProgress)}
+                    />
+                  )}
+                </div>
+                <div
+                  role="tabpanel"
+                  id="panel-summary"
+                  aria-labelledby="tab-panel-summary"
+                  hidden={tab !== 'summary'}
+                  className={tab === 'summary' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+                >
+                  {tab === 'summary' && (
+                    <SummaryPanel
+                      summary={summary}
+                      busy={summarizing}
+                      onGenerate={() => void startSummary()}
+                      onCancel={() => void cancelSummary()}
+                      canGenerate={canSummarize}
+                      hasTranscript={Boolean(transcript)}
+                    />
+                  )}
+                </div>
               </div>
             </section>
           </div>
@@ -385,6 +406,7 @@ function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
+      role="menuitem"
       onClick={onClick}
       className="block w-full px-3 py-2 text-left text-[11.5px] text-ink-200 transition-colors duration-150 hover:bg-ink-800 hover:text-ink-100"
     >
@@ -399,7 +421,8 @@ function TabButton({
   icon,
   label,
   badge,
-  accent
+  accent,
+  controls
 }: {
   active: boolean
   onClick(): void
@@ -407,10 +430,15 @@ function TabButton({
   label: string
   badge?: string
   accent?: boolean
+  controls: string
 }) {
   return (
     <button
       type="button"
+      role="tab"
+      id={`tab-${controls}`}
+      aria-selected={active}
+      aria-controls={controls}
       onClick={onClick}
       className={`relative flex h-11 items-center gap-2 px-4 text-xs font-medium tracking-[-0.003em] transition-colors duration-150 ${
         active ? 'text-ink-100' : 'text-ink-400 hover:text-ink-200'
@@ -421,8 +449,9 @@ function TabButton({
       {badge && (
         <span className="rounded-[4px] bg-ink-800 px-1.5 py-px text-[9.5px] tabular-nums text-ink-400">{badge}</span>
       )}
-      {accent && !active && <span className="h-1.5 w-1.5 rounded-full bg-accent-500" />}
+      {accent && !active && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-500" />}
       <span
+        aria-hidden="true"
         className={`absolute inset-x-3 -bottom-px h-[2px] rounded-full transition-colors duration-150 ${
           active ? 'bg-accent-500' : 'bg-transparent'
         }`}

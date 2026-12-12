@@ -201,6 +201,7 @@ export function SummaryPanel({
                 setActiveMatch(0)
               }
             }}
+            aria-label="Search summary"
             placeholder="Search summary..."
             className="h-8 w-full rounded-md border border-ink-650 bg-ink-850 pl-8 pr-16 text-[11.5px] text-ink-100 transition-colors duration-150 placeholder:text-ink-500 focus:border-accent-500/60 focus:outline-none focus:ring-2 focus:ring-accent-500/10"
           />
@@ -261,7 +262,7 @@ export function SummaryPanel({
 
       {summary && (
         <footer className="border-t border-ink-700/60 px-4 py-2 text-[10px] text-ink-500">
-          <span>Generated locally via OpenCode � verify important details against the transcript</span>
+          <span className="text-ink-400">Generated locally via OpenCode. Verify important details against the transcript.</span>
         </footer>
       )}
     </div>
