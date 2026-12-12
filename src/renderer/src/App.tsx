@@ -79,6 +79,7 @@ export default function App() {
     exportSummary,
     updateSettings,
     installWhisper,
+    cancelWhisperInstall,
     installOpenCode,
     configureProvider,
     recheckProvider,
@@ -386,6 +387,7 @@ export default function App() {
         checkingProvider={checkingProvider}
         appVersion={appVersion}
         onInstallWhisper={() => void installWhisper()}
+        onCancelWhisperInstall={() => void cancelWhisperInstall()}
         onInstallOpenCode={() => void installOpenCode()}
         onConfigureProvider={() => void configureProvider()}
         onRecheckProvider={() => void recheckProvider()}

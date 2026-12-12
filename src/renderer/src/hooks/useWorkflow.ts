@@ -542,7 +542,7 @@ export function useWorkflow() {
     setWhisperInstallMessage('')
     setWhisperInstallProgress(null)
     if (!result.ok) {
-      setError(result.error)
+      if (result.error.code !== 'CANCELLED') setError(result.error)
       return
     }
     setWhisper(result.value)
@@ -552,6 +552,10 @@ export function useWorkflow() {
     pushToast('Transcription engine ready', 'success')
     void refreshStorage()
   }, [api, pushToast, refreshStorage, refreshVulkanDevices, settings.transcriptionDevice])
+
+  const cancelWhisperInstall = useCallback(async () => {
+    await api.cancelTranscribe()
+  }, [api])
 
   const installOpenCode = useCallback(async () => {
     setInstallingOpenCode(true)
@@ -691,6 +695,7 @@ export function useWorkflow() {
     exportSummary,
     updateSettings,
     installWhisper,
+    cancelWhisperInstall,
     installOpenCode,
     configureProvider,
     recheckProvider,

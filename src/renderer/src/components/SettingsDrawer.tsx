@@ -53,6 +53,7 @@ interface SettingsDrawerProps {
   checkingProvider: boolean
   appVersion: string
   onInstallWhisper(): void
+  onCancelWhisperInstall(): void
   onInstallOpenCode(): void
   onConfigureProvider(): void
   onRecheckProvider(): void
@@ -86,6 +87,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
     checkingProvider,
     appVersion,
     onInstallWhisper,
+    onCancelWhisperInstall,
     onInstallOpenCode,
     onConfigureProvider,
     onRecheckProvider,
@@ -119,7 +121,6 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
   const statusLoading = !statusReady && !installingWhisper
   const modelReady = statusReady && whisper?.model === 'present'
   const engineReady = statusReady && whisper?.engine === 'present'
-  const needsSetup = statusReady && (!engineReady || !modelReady)
   const device = settings.transcriptionDevice
 
   return (
@@ -240,21 +241,6 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                   </div>
                 )}
 
-                {installingWhisper && whisperInstallMessage && (
-                  <div className="mt-2 space-y-1.5">
-                    <p className="text-[10.5px] leading-[1.6] text-accent-400">{whisperInstallMessage}</p>
-                    {whisperInstallProgress?.detail && (
-                      <>
-                        <ProgressBar percent={Math.max(0, whisperInstallProgress.detail.percent)} />
-                        <p className="text-[10px] tabular-nums text-ink-500">
-                          {whisperInstallProgress.detail.total > 0
-                            ? `${formatBytes(whisperInstallProgress.detail.received)} / ${formatBytes(whisperInstallProgress.detail.total)} (${whisperInstallProgress.detail.percent}%)`
-                            : `${formatBytes(whisperInstallProgress.detail.received)} downloaded`}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                )}
                 {statusReady && !engineReady && !installingWhisper && (
                   <Button className="mt-3" size="sm" variant="primary" onClick={onInstallWhisper}>
                     Set up engine (bundled)
@@ -291,21 +277,36 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                     <Badge tone="success">
                       <CheckIcon className="h-3 w-3" /> Model ready
                     </Badge>
-                  ) : (
-                    <Badge tone="warning">
-                      <AlertIcon className="h-3 w-3" /> Model not downloaded
-                    </Badge>
-                  )}
+                  ) : null}
                   {statusReady && selectedModel && !modelReady && !installingWhisper && (
                     <Button size="sm" variant="secondary" onClick={onInstallWhisper}>
                       Download {formatBytes(selectedModel.size)}
                     </Button>
                   )}
                 </div>
-                {statusReady && needsSetup && !installingWhisper && (
-                  <Button className="mt-3 w-full" variant="primary" size="sm" onClick={onInstallWhisper}>
-                    Set up transcription
-                  </Button>
+                {installingWhisper && whisperInstallMessage && (
+                  <div className="mt-3 space-y-1.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 flex-1 text-[10.5px] leading-[1.6] text-accent-400">{whisperInstallMessage}</p>
+                      <button
+                        type="button"
+                        onClick={onCancelWhisperInstall}
+                        className="shrink-0 text-[10.5px] font-medium text-ink-400 transition-colors duration-150 hover:text-ink-100"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    {whisperInstallProgress?.detail && (
+                      <>
+                        <ProgressBar percent={Math.max(0, whisperInstallProgress.detail.percent)} />
+                        <p className="text-[10px] tabular-nums text-ink-500">
+                          {whisperInstallProgress.detail.total > 0
+                            ? `${formatBytes(whisperInstallProgress.detail.received)} / ${formatBytes(whisperInstallProgress.detail.total)} (${whisperInstallProgress.detail.percent}%)`
+                            : `${formatBytes(whisperInstallProgress.detail.received)} downloaded`}
+                        </p>
+                      </>
+                    )}
+                  </div>
                 )}
               </section>
 
