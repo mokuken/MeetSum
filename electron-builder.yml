@@ -1,5 +1,5 @@
 appId: com.meetsum.app
-productName: Meetsum
+productName: MeetSum
 directories:
   buildResources: buildResources
   output: release
@@ -17,7 +17,7 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: "Meetsum-Setup-${version}.${ext}"
+  artifactName: "MeetSum-Setup-${version}.${ext}"
 asar: true
 asarUnpack:
   - resources/**
@@ -29,7 +29,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Meetsum
-  uninstallDisplayName: Meetsum
+  shortcutName: MeetSum
+  uninstallDisplayName: MeetSum
   deleteAppDataOnUninstall: false
   runAfterFinish: true

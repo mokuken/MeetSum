@@ -609,7 +609,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
           {tab === 'about' && (
             <div className="space-y-4 text-[11.5px] leading-[1.7] text-ink-400">
               <div className="rounded-lg border border-ink-700/70 bg-ink-850/40 p-4">
-                <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">Meetsum v{appVersion}</p>
+                <p className="text-[12px] font-semibold tracking-[-0.005em] text-ink-100">MeetSum v{appVersion}</p>
                 <p className="mt-2">
                   A local meeting transcription and summarisation tool. Audio is extracted with FFmpeg, transcribed
                   by whisper.cpp and summarised by the OpenCode CLI - all orchestrated locally by this app.

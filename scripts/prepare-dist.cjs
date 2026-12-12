@@ -101,7 +101,7 @@ function downloadFile(url, destination) {
     const file = fs.createWriteStream(destination)
     const request = (currentUrl) => {
       const lib = currentUrl.startsWith('https:') ? require('node:https') : require('node:http')
-      lib.get(currentUrl, { headers: { 'User-Agent': 'Meetsum-Build/1.0' } }, (res) => {
+      lib.get(currentUrl, { headers: { 'User-Agent': 'MeetSum-Build/1.0' } }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume()
           request(res.headers.location)

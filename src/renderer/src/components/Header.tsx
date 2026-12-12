@@ -97,7 +97,7 @@ export function Header({ whisper, opencode, onOpenSettings, meetingTitle, onGoHo
               <WaveIcon className="h-4 w-4 text-accent-400" />
             </div>
             <div className="leading-tight">
-              <span className="text-[13px] font-semibold tracking-[-0.012em] text-ink-100">Meetsum</span>
+              <span className="text-[13px] font-semibold tracking-[-0.012em] text-ink-100">MeetSum</span>
               <p className="mt-0.5 text-[10.5px] text-ink-500">Turn recordings into transcripts and clear summaries</p>
             </div>
           </>

@@ -1,6 +1,6 @@
-﻿# Meetsum (Windows)
+﻿# MeetSum (Windows)
 
-Meetsum is a Windows desktop app (Electron + React) that helps you turn meeting recordings into a transcript and an AI summary - without uploading your video to a cloud service.
+MeetSum is a Windows desktop app (Electron + React) that helps you turn meeting recordings into a transcript and an AI summary - without uploading your video to a cloud service.
 
 ## What it does
 - **Upload a video** (MP4/MKV/MOV/WebM/AVI/M4V/MPEG/WMV/FLV/TS). Preview it in-app; if your codec isn't playable in Chromium, transcription still works via FFmpeg.
@@ -45,7 +45,7 @@ npm install
 npm run package
 ```
 
-Output goes to `release/Meetsum-Setup-<version>.exe`. The script runs `electron-vite build`, prepares bundled FFmpeg + Whisper CPU/GPU engines via `scripts/prepare-dist.cjs`, then runs `electron-builder --win nsis`.
+Output goes to `release/MeetSum-Setup-<version>.exe`. The script runs `electron-vite build`, prepares bundled FFmpeg + Whisper CPU/GPU engines via `scripts/prepare-dist.cjs`, then runs `electron-builder --win nsis`.
 
 The installer:
 - Installs per user (no admin rights required) and lets you choose the install folder.

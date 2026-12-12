@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Electron meeting summarizer: local Whisper transcription + OpenCode AI summaries",
   "main": "./out/main/index.js",
-  "author": "Meetsum",
+  "author": "MeetSum",
   "license": "MIT",
   "private": true,
   "type": "module",

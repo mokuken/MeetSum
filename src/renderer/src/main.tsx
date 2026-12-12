@@ -22,7 +22,7 @@ class ErrorBoundary extends React.Component<
     if (this.state.error) {
       return (
         <div style={{ padding: 40, fontFamily: 'Segoe UI, sans-serif', color: '#eee8dc' }}>
-          <h1 style={{ fontSize: 16, marginBottom: 8 }}>Meetsum hit a problem while drawing the interface</h1>
+          <h1 style={{ fontSize: 16, marginBottom: 8 }}>MeetSum hit a problem while drawing the interface</h1>
           <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, color: '#87919a' }}>
             {this.state.error.message}
           </pre>
@@ -41,7 +41,7 @@ function Root(): React.ReactElement {
       <div style={{ padding: 40, fontFamily: 'Segoe UI, sans-serif', color: '#eee8dc' }}>
         <h1 style={{ fontSize: 16, marginBottom: 8 }}>The app bridge failed to load</h1>
         <p style={{ fontSize: 12, color: '#87919a' }}>
-          Restart Meetsum. If the problem persists, reinstall the application.
+          Restart MeetSum. If the problem persists, reinstall the application.
         </p>
       </div>
     )

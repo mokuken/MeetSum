@@ -99,7 +99,7 @@ function createWindow(): void {
     minHeight: 680,
     show: false,
     backgroundColor: '#0a0b0d',
-    title: 'Meetsum',
+    title: 'MeetSum',
     autoHideMenuBar: true,
     frame: false,
     webPreferences: {
@@ -166,7 +166,7 @@ function showFatal(message: string, detail: string): void {
   if (mainWindow) {
     void dialog.showMessageBox(mainWindow, {
       type: 'error',
-      title: 'Meetsum',
+      title: 'MeetSum',
       message,
       detail
     })

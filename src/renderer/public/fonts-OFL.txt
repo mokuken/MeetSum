@@ -1,7 +1,7 @@
 Bundled typefaces
 =================
 
-Meetsum bundles the following font software, each licensed under the
+MeetSum bundles the following font software, each licensed under the
 SIL Open Font License, Version 1.1:
 
 - Instrument Sans
