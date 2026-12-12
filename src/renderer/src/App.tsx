@@ -8,8 +8,8 @@ import { TranscriptPanel } from './components/TranscriptPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { ErrorBanner, ToastStack } from './components/Feedback'
-import { CheckIcon, CopyIcon, DownloadIcon, HomeIcon, SparklesIcon, WaveIcon } from './components/Icons'
-import { Button, IconButton } from './components/ui'
+import { CheckIcon, CopyIcon, DownloadIcon, SparklesIcon, WaveIcon } from './components/Icons'
+import { Button } from './components/ui'
 
 function stagePercent(progress: TranscribeProgress | null): number {
   if (!progress) return -1
@@ -158,9 +158,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [settingsOpen, view])
 
+  const meetingTitle = video?.name?.replace(/\.[^.]+$/, '') || 'New meeting'
+
   return (
     <div className="flex h-full flex-col">
-      <Header whisper={whisper} opencode={opencode} onOpenSettings={() => setSettingsOpen(true)} />
+      <Header
+        whisper={whisper}
+        opencode={opencode}
+        onOpenSettings={() => setSettingsOpen(true)}
+        meetingTitle={view === 'workspace' ? meetingTitle : null}
+        onGoHome={goHome}
+      />
 
       {view === 'home' ? (
         <HomePage
@@ -171,18 +179,6 @@ export default function App() {
         />
       ) : (
         <main className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-4">
-          <div className="mb-3 flex items-center gap-2">
-            <IconButton label="Back to meetings" onClick={goHome} className="shrink-0 border border-ink-700/70 bg-ink-850/70">
-              <HomeIcon className="h-4 w-4" />
-            </IconButton>
-            <div className="min-w-0">
-              <p className="truncate text-[12px] font-medium text-ink-200">
-                {video?.name?.replace(/\.[^.]+$/, '') || 'New meeting'}
-              </p>
-              <p className="text-[10px] text-ink-500">Back to your meeting history</p>
-            </div>
-          </div>
-
           {error && <ErrorBanner error={error} onDismiss={() => setError(null)} />}
 
           <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)]">

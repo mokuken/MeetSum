@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { OpenCodeRuntimeStatus, WhisperRuntimeStatus } from '@shared/types'
-import { MaximizeIcon, MinimizeIcon, RestoreIcon, SettingsIcon, WaveIcon, XIcon } from './Icons'
+import { HomeIcon, MaximizeIcon, MinimizeIcon, RestoreIcon, SettingsIcon, WaveIcon, XIcon } from './Icons'
 import { IconButton } from './ui'
 
 interface HeaderProps {
   whisper: WhisperRuntimeStatus | null
   opencode: OpenCodeRuntimeStatus | null
   onOpenSettings(): void
+  meetingTitle?: string | null
+  onGoHome?: () => void
 }
 
 function RuntimeChip({
@@ -61,7 +63,7 @@ function WindowControl({
   )
 }
 
-export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
+export function Header({ whisper, opencode, onOpenSettings, meetingTitle, onGoHome }: HeaderProps) {
   const whisperReady = whisper?.engine === 'present' && whisper?.model === 'present'
   const opencodeReady = opencode?.state === 'present'
   const [maximized, setMaximized] = useState(false)
@@ -77,13 +79,28 @@ export function Header({ whisper, opencode, onOpenSettings }: HeaderProps) {
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md border border-ink-700 bg-ink-850">
-          <WaveIcon className="h-4 w-4 text-accent-400" />
-        </div>
-        <div className="leading-tight">
-          <span className="text-[13px] font-semibold tracking-[-0.012em] text-ink-100">Meetsum</span>
-          <p className="mt-0.5 text-[10.5px] text-ink-500">Turn recordings into transcripts and clear summaries</p>
-        </div>
+        {meetingTitle && onGoHome ? (
+          <button
+            type="button"
+            onClick={onGoHome}
+            aria-label="Back to Meetings"
+            title="Back to Meetings"
+            className="no-drag inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md border border-ink-700 bg-ink-850 px-2.5 text-[12px] font-medium leading-none text-ink-200 transition-colors duration-150 hover:border-ink-600 hover:bg-ink-800 hover:text-ink-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-400"
+          >
+            <HomeIcon className="block h-4 w-4 shrink-0 text-ink-300" />
+            <span className="truncate leading-none">Back to Meetings</span>
+          </button>
+        ) : (
+          <>
+            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-ink-700 bg-ink-850">
+              <WaveIcon className="h-4 w-4 text-accent-400" />
+            </div>
+            <div className="leading-tight">
+              <span className="text-[13px] font-semibold tracking-[-0.012em] text-ink-100">Meetsum</span>
+              <p className="mt-0.5 text-[10.5px] text-ink-500">Turn recordings into transcripts and clear summaries</p>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 no-drag">
